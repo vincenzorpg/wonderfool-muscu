@@ -228,12 +228,24 @@ window.addEventListener("beforeinstallprompt", (e) => {
   if (store.state.authStatus === "ready") renderApp(store.state);
 });
 
-// Service Worker registration
+// Service Worker registration + auto-reload dès qu'une nouvelle version est déployée
 if ("serviceWorker" in navigator) {
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch((err) => {
-      console.warn("[SW registration skipped]", err);
-    });
+    navigator.serviceWorker
+      .register("./sw.js", { updateViaCache: "none" })
+      .then((reg) => {
+        reg.update().catch(() => {});
+      })
+      .catch((err) => {
+        console.warn("[SW registration skipped]", err);
+      });
   });
 }
 

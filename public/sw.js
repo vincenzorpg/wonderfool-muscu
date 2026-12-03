@@ -1,4 +1,4 @@
-const CACHE_NAME = "wonderfools-muscu-v5";
+const CACHE_NAME = "wonderfools-muscu-v6";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -35,27 +35,23 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// Stratégie Network-First : toujours la dernière version si en ligne, cache en secours hors-ligne
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-  // Ne jamais intercepter les API Google/Firestore/Auth
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const fetchPromise = fetch(request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || fetchPromise;
-    })
+    fetch(request, { cache: "no-cache" })
+      .then((response) => {
+        if (response && response.status === 200) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });
