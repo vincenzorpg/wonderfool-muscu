@@ -181,26 +181,34 @@ class RestTimer {
 
 export const restTimer = new RestTimer();
 
-// ---------- Modale PR Rapide ----------
+// ---------- Modale Simple « + Ajouter un score » ----------
 export function openQuickPRModal(state, preselectedExerciseId = null) {
   const sortedEx = [...state.exercises].sort((a, b) => a.name.localeCompare(b.name, "fr"));
   const defaultExId = preselectedExerciseId || sortedEx[0]?.id || "";
+  let selectedAthleteId = state.activeAthleteId || state.athletes[0]?.id || "maeva";
+  let selectedReps = 10;
 
   const bodyHTML = `
     <form id="quick-pr-form">
       <div class="field">
-        <label>Athlète</label>
-        <select class="select" name="athleteId" id="qpr-athlete">
+        <label>Qui fait le score ?</label>
+        <div class="duo-switcher" id="qpr-duo">
           ${state.athletes
-            .map(
-              (a) =>
-                `<option value="${escapeHtml(a.id)}" ${a.id === state.activeAthleteId ? "selected" : ""}>${escapeHtml(a.name)}</option>`
-            )
+            .map((a) => {
+              const active = a.id === selectedAthleteId;
+              return `
+                <button type="button" class="duo-btn ${active ? "active" : ""}" data-qpr-ath="${escapeHtml(a.id)}" style="${active ? `background:${a.color};` : ""}">
+                  <span class="avatar-chip" style="background:${active ? "rgba(0,0,0,0.22)" : a.color}">${escapeHtml(a.avatarInitials || a.name.slice(0, 2).toUpperCase())}</span>
+                  <span>${escapeHtml(a.name)}</span>
+                </button>
+              `;
+            })
             .join("")}
-        </select>
+        </div>
       </div>
+
       <div class="field">
-        <label>Exercice</label>
+        <label>Machine / Exercice</label>
         <select class="select" name="exerciseId" id="qpr-exercise">
           ${sortedEx
             .map(
@@ -209,58 +217,109 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
             )
             .join("")}
         </select>
-        <div id="qpr-hint" style="font-size:12px;color:var(--text-secondary);margin-top:4px;"></div>
+        <div id="qpr-hint" style="font-size:12px;color:var(--text-secondary);margin-top:5px;"></div>
       </div>
-      <div class="input-row">
-        <div class="field">
-          <label>Charge (kg)</label>
-          <input class="input" type="number" step="0.1" name="weightKg" id="qpr-weight" required placeholder="Ex: 52.5" />
-        </div>
-        <div class="field">
-          <label>Répétitions</label>
-          <input class="input" type="number" min="1" max="100" name="reps" value="1" required />
-        </div>
-      </div>
+
       <div class="field">
-        <label>Date du record</label>
+        <label>Nouveau score (kg)</label>
+        <input
+          class="input"
+          type="number"
+          step="0.1"
+          inputmode="decimal"
+          name="weightKg"
+          id="qpr-weight"
+          required
+          style="font-size:26px;font-weight:900;text-align:center;padding:14px;"
+          placeholder="0"
+        />
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" data-step-kg="-5">-5 kg</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-step-kg="-2.5">-2,5</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-step-kg="2.5">+2,5</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-step-kg="5">+5 kg</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Répétitions (optionnel)</label>
+        <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;" id="qpr-rep-pills">
+          ${[1, 6, 8, 10, 12]
+            .map(
+              (r) =>
+                `<button type="button" class="pill ${r === selectedReps ? "active" : ""}" style="text-align:center;" data-qpr-rep="${r}">${r === 1 ? "1 (Max)" : `${r} reps`}</button>`
+            )
+            .join("")}
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Date</label>
         <input class="input" type="date" name="date" value="${todayISO()}" required />
       </div>
-      <div class="field">
-        <label>Note (optionnel)</label>
-        <input class="input" type="text" name="notes" placeholder="Ex: Facile, amplitude complète !" />
-      </div>
-      <button type="submit" class="btn btn-primary btn-full">⚡ Enregistrer le record</button>
+
+      <button type="submit" class="btn btn-primary btn-full" style="padding:14px;font-size:16px;">✅ Enregistrer le score</button>
     </form>
   `;
 
   openModal({
-    title: "⚡ Log rapide / Nouveau PR",
+    title: "⚡ Ajouter un score",
     bodyHTML,
     onMount: (el, close) => {
-      const athSel = el.querySelector("#qpr-athlete");
       const exSel = el.querySelector("#qpr-exercise");
       const weightInput = el.querySelector("#qpr-weight");
       const hint = el.querySelector("#qpr-hint");
 
-      const updateHint = () => {
+      const refreshForSelection = (prefillWeight = true) => {
         const ex = state.exercises.find((e) => e.id === exSel.value);
-        const rec = state.records[`${athSel.value}_${exSel.value}`];
+        const rec = state.records[`${selectedAthleteId}_${exSel.value}`];
         if (!ex) return;
         const parts = [];
         if (rec) {
           parts.push(`Record actuel : ${formatWeight(rec.bestWeightKg, ex.isAssisted)} (${formatDateFR(rec.bestWeightDate, true)})`);
-          if (!weightInput.value) weightInput.placeholder = String(rec.bestWeightKg);
+          if (prefillWeight) weightInput.value = String(rec.bestWeightKg);
         } else {
-          parts.push("Aucun record enregistré pour cet athlète.");
+          parts.push("Aucun score enregistré pour cet athlète.");
+          if (prefillWeight) weightInput.value = ex.isAssisted ? "-25" : "";
         }
-        if (ex.isAssisted) parts.push("Machine assistée : note en négatif (ex. -20 est mieux que -25).");
+        if (ex.isAssisted) parts.push("Machine assistée (négatif : -20 est mieux que -25).");
         if (ex.emptyWeightKg > 0) parts.push(`Rappel : ${ex.emptyWeightKg} kg à vide inclus.`);
         hint.textContent = parts.join(" • ");
       };
 
-      athSel.addEventListener("change", updateHint);
-      exSel.addEventListener("change", updateHint);
-      updateHint();
+      el.querySelectorAll("[data-qpr-ath]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedAthleteId = btn.dataset.qprAth;
+          el.querySelectorAll("[data-qpr-ath]").forEach((b) => {
+            const ath = state.athletes.find((a) => a.id === b.dataset.qprAth);
+            const isAct = b.dataset.qprAth === selectedAthleteId;
+            b.classList.toggle("active", isAct);
+            b.style.background = isAct ? ath.color : "";
+          });
+          refreshForSelection(true);
+        });
+      });
+
+      exSel.addEventListener("change", () => refreshForSelection(true));
+
+      el.querySelectorAll("[data-step-kg]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const delta = Number(btn.dataset.stepKg);
+          const current = Number(String(weightInput.value || "0").replace(",", ".")) || 0;
+          const next = Math.round((current + delta) * 10) / 10;
+          weightInput.value = String(next);
+        });
+      });
+
+      el.querySelectorAll("[data-qpr-rep]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedReps = Number(btn.dataset.qprRep) || 1;
+          el.querySelectorAll("[data-qpr-rep]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+        });
+      });
+
+      refreshForSelection(true);
 
       el.querySelector("#quick-pr-form").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -271,18 +330,18 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
           return;
         }
         const { prsHit } = await store.logQuickPR({
-          athleteId: fd.get("athleteId"),
+          athleteId: selectedAthleteId,
           exerciseId: fd.get("exerciseId"),
           weightKg: weightVal,
-          reps: Number(fd.get("reps")) || 1,
+          reps: selectedReps,
           date: fd.get("date") || todayISO(),
-          notes: fd.get("notes") || ""
+          notes: ""
         });
         close();
         if (prsHit.length > 0) {
-          showToast(`🏆 NOUVEAU PR ! ${prsHit[0].exerciseName} : ${prsHit[0].value} kg !`, "pr");
+          showToast(`🏆 NOUVEAU RECORD ! ${prsHit[0].exerciseName} : ${prsHit[0].value} kg !`, "pr");
         } else {
-          showToast("✅ Performance enregistrée dans l'historique !");
+          showToast("✅ Score enregistré et ajouté à la courbe !");
         }
       });
     }

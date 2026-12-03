@@ -151,8 +151,8 @@ function renderApp(state) {
     <nav class="bottom-nav" aria-label="Navigation principale">
       <button type="button" class="nav-item ${currentTab === "workout" ? "active" : ""}" data-nav="workout">
         ${state.activeSession ? `<span class="nav-badge"></span>` : ""}
-        <span class="nav-ico">🏋️</span>
-        <span>Séance</span>
+        <span class="nav-ico">⚡</span>
+        <span>Scores</span>
       </button>
       <button type="button" class="nav-item ${currentTab === "programs" ? "active" : ""}" data-nav="programs">
         <span class="nav-ico">📋</span>

@@ -83,107 +83,113 @@ export function renderWorkoutView(state, ctx) {
   return renderWorkoutHomeHTML(state, activeAth);
 }
 
+const homeFilter = {
+  search: "",
+  group: "all"
+};
+
 function renderWorkoutHomeHTML(state, activeAth) {
-  const athWorkouts = state.workouts.filter((w) => w.athleteId === activeAth.id && w.type !== "sheet_import");
-  const athPRs = Object.values(state.records).filter((r) => r.athleteId === activeAth.id);
-  const recentAll = state.workouts.filter((w) => w.type !== "sheet_import").slice(0, 6);
+  const recentAll = state.workouts.filter((w) => w.type !== "sheet_import").slice(0, 4);
   const athMap = new Map(state.athletes.map((a) => [a.id, a]));
 
-  // Suggestion de la prochaine séance (1re séance du programme PPL par défaut)
-  const featuredProg = state.programs[0];
-  const nextSession = featuredProg?.sessions?.[0];
+  const filteredEx = [...state.exercises]
+    .filter((ex) => {
+      const okGroup = homeFilter.group === "all" || ex.muscleGroup === homeFilter.group;
+      const okSearch = !homeFilter.search || ex.name.toLowerCase().includes(homeFilter.search.toLowerCase());
+      return okGroup && okSearch;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
 
   return `
     ${renderDuoSwitcher(state.athletes, state.activeAthleteId, false)}
 
-    <div class="kpi-strip">
-      <div class="kpi-box">
-        <div class="kpi-val" style="color:${activeAth.color}">${athPRs.length}</div>
-        <div class="kpi-lbl">PR actifs</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-val">${athWorkouts.length}</div>
-        <div class="kpi-lbl">Séances</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-val">${state.exercises.length}</div>
-        <div class="kpi-lbl">Machines</div>
-      </div>
+    <!-- Bouton principal ultra-simple -->
+    <div style="display:grid;grid-template-columns:1fr auto;gap:8px;">
+      <button type="button" class="btn btn-primary" style="padding:15px 16px;font-size:16px;" data-open-quick-pr>
+        ＋ Ajouter un score
+      </button>
+      <button type="button" class="btn btn-secondary" style="padding:15px 13px;" data-start-free title="Lancer une séance série par série">
+        🏋️ Séance
+      </button>
     </div>
 
-    <div class="hero-grid">
-      <button type="button" class="hero-action primary" data-start-free>
-        <span class="ico">🏋️</span>
-        <strong>Démarrer une séance Duo</strong>
-        <span>Saisie série par série pour Maëva & David, chrono de repos et détection auto des PR</span>
-      </button>
-      <button type="button" class="hero-action" data-open-quick-pr>
-        <span class="ico">⚡</span>
-        <strong>Log PR rapide</strong>
-        <span>Noter un record en 5 s</span>
-      </button>
-      <button type="button" class="hero-action" data-goto-programs>
-        <span class="ico">📋</span>
-        <strong>Programmes</strong>
-        <span>${state.programs.length} plans adaptés</span>
-      </button>
+    <!-- Recherche rapide & liste directe des machines avec bouton + Score -->
+    <input
+      class="input"
+      type="search"
+      id="home-machine-search"
+      value="${escapeHtml(homeFilter.search)}"
+      placeholder="🔍 Chercher une machine (Hack squat, Leg press…)"
+    />
+
+    <div class="pill-row">
+      <button type="button" class="pill ${homeFilter.group === "all" ? "active" : ""}" data-home-group="all">Toutes (${state.exercises.length})</button>
+      ${Object.values(MUSCLE_GROUPS)
+        .map(
+          (g) =>
+            `<button type="button" class="pill ${homeFilter.group === g.id ? "active" : ""}" data-home-group="${g.id}">${escapeHtml(g.label.split(" ")[0])}</button>`
+        )
+        .join("")}
+    </div>
+
+    <div class="card" style="padding:6px 12px;">
+      ${
+        filteredEx.length === 0
+          ? `<p class="card-sub" style="text-align:center;padding:16px 0;">Aucune machine trouvée.</p>`
+          : filteredEx
+              .map((ex) => {
+                const rec = state.records[`${activeAth.id}_${ex.id}`];
+                const g = MUSCLE_GROUPS[ex.muscleGroup] || { label: ex.muscleGroup, color: "#38bdf8" };
+                return `
+                  <div class="pr-row">
+                    <button type="button" style="text-align:left;min-width:0;flex:1;" data-home-ex-info="${escapeHtml(ex.id)}">
+                      <strong style="font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(ex.name)}</strong>
+                      <span style="font-size:11.5px;color:var(--text-secondary);">
+                        <span class="dot" style="background:${g.color};margin-right:4px;"></span>${
+                          rec
+                            ? `<strong style="color:${activeAth.color}">${escapeHtml(formatWeight(rec.bestWeightKg, ex.isAssisted))}</strong>${rec.bestWeightDate ? ` • ${escapeHtml(formatDateFR(rec.bestWeightDate, true))}` : ""}`
+                            : "Aucun score"
+                        }
+                      </span>
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" style="flex-shrink:0;" data-score-ex="${escapeHtml(ex.id)}">
+                      + Score
+                    </button>
+                  </div>
+                `;
+              })
+              .join("")
+      }
     </div>
 
     ${
-      nextSession
+      recentAll.length > 0
         ? `
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <span class="tag success">Séance recommandée</span>
-            <h3 class="card-title" style="margin-top:6px;">${escapeHtml(nextSession.name)}</h3>
-            <p class="card-sub">${escapeHtml(featuredProg.name)} • ${nextSession.exercises.length} exercices</p>
-          </div>
-        </div>
-        <button type="button" class="btn btn-primary btn-full" data-launch-preset="${escapeHtml(featuredProg.id)}::${escapeHtml(nextSession.id)}">
-          ▶ Lancer cette séance en Duo
-        </button>
-      </div>
+      <div class="section-title">Derniers scores enregistrés</div>
+      ${recentAll
+        .map((w) => {
+          const ath = athMap.get(w.athleteId) || { name: w.athleteId, color: "#38bdf8" };
+          const prCount = (w.prsHit || []).length;
+          return `
+            <div class="card" style="padding:11px 13px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div style="min-width:0;">
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span class="dot" style="background:${ath.color}"></span>
+                    <strong style="font-size:12.5px;color:${ath.color}">${escapeHtml(ath.name)}</strong>
+                    <span class="card-sub" style="margin:0;">• ${escapeHtml(formatDateFR(w.date, true))}</span>
+                    ${prCount > 0 ? `<span class="tag pr">🏆 PR</span>` : ""}
+                  </div>
+                  <div style="font-size:14px;font-weight:700;margin-top:2px;">${escapeHtml(w.sessionName)}</div>
+                </div>
+                <button type="button" class="del-set-btn" data-delete-workout="${escapeHtml(w.id)}" title="Supprimer">🗑</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("")}
     `
         : ""
-    }
-
-    <div class="section-title">Historique récent (Duo)</div>
-    ${
-      recentAll.length === 0
-        ? `
-      <div class="card" style="text-align:center;padding:22px 14px;">
-        <p style="margin:0 0 6px;font-weight:700;">Vos 38 records du Google Sheet sont prêts ! 🎉</p>
-        <p class="card-sub" style="margin:0;">Lance une séance ou utilise « Log PR rapide » pour enrichir vos courbes de progression.</p>
-      </div>
-    `
-        : recentAll
-            .map((w) => {
-              const ath = athMap.get(w.athleteId) || { name: w.athleteId, color: "#38bdf8" };
-              const prCount = (w.prsHit || []).length;
-              return `
-                <div class="card">
-                  <div class="card-header" style="margin-bottom:6px;">
-                    <div>
-                      <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
-                        <span class="dot" style="background:${ath.color}"></span>
-                        <strong style="font-size:12.5px;color:${ath.color}">${escapeHtml(ath.name)}</strong>
-                        <span class="card-sub" style="margin:0;">• ${escapeHtml(formatDateFR(w.date))}</span>
-                      </div>
-                      <h4 class="card-title" style="font-size:15px;">${escapeHtml(w.sessionName)}</h4>
-                    </div>
-                    <button type="button" class="del-set-btn" data-delete-workout="${escapeHtml(w.id)}" title="Supprimer">🗑</button>
-                  </div>
-                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                    <span class="tag">${w.entries?.length || 0} exo</span>
-                    <span class="tag">Volume : ${escapeHtml(formatVolume(w.totalVolumeKg))}</span>
-                    ${w.durationMin > 1 ? `<span class="tag">⏱ ${w.durationMin} min</span>` : ""}
-                    ${prCount > 0 ? `<span class="tag pr">🏆 ${prCount} PR battu${prCount > 1 ? "s" : ""}</span>` : ""}
-                  </div>
-                </div>
-              `;
-            })
-            .join("")
     }
   `;
 }
@@ -361,6 +367,42 @@ export function bindWorkoutEvents(container, state, ctx) {
 
   container.querySelector("[data-open-quick-pr]")?.addEventListener("click", () => {
     openQuickPRModal(state);
+  });
+
+  const homeSearch = container.querySelector("#home-machine-search");
+  if (homeSearch) {
+    homeSearch.addEventListener("input", (e) => {
+      homeFilter.search = e.target.value;
+      const pos = e.target.selectionStart;
+      ctx.rerender();
+      const refreshed = document.querySelector("#home-machine-search");
+      if (refreshed) {
+        refreshed.focus();
+        refreshed.setSelectionRange(pos, pos);
+      }
+    });
+  }
+
+  container.querySelectorAll("[data-home-group]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      homeFilter.group = btn.dataset.homeGroup;
+      ctx.rerender();
+    });
+  });
+
+  container.querySelectorAll("[data-score-ex]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      openQuickPRModal(state, btn.dataset.scoreEx);
+    });
+  });
+
+  container.querySelectorAll("[data-home-ex-info]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ex = state.exercises.find((e) => e.id === btn.dataset.homeExInfo);
+      if (ex) {
+        openExerciseDetailModal(ex, store.state, (exId) => ctx.navigate("stats", { exerciseId: exId }));
+      }
+    });
   });
 
   container.querySelector("[data-goto-programs]")?.addEventListener("click", () => {
