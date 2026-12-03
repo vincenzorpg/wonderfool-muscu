@@ -280,11 +280,14 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
       </div>
 
       <div class="field">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
           <label style="margin:0;">Machine / Exercice</label>
           <span class="pr-corner-badge" id="qpr-pr-badge">🏆 PR : —</span>
         </div>
-        <input class="input" type="search" id="qpr-ex-filter" placeholder="🔍 Filtrer (ex: Hack squat, Poulie…)" style="margin-bottom:6px;padding:9px 11px;font-size:13.5px;" />
+        <div style="display:flex;gap:6px;margin-bottom:6px;">
+          <input class="input" type="search" id="qpr-ex-filter" placeholder="🔍 Filtrer ou taper un nouvel exo…" style="padding:9px 11px;font-size:13.5px;" />
+          <button type="button" class="btn btn-secondary btn-sm" id="qpr-toggle-new-ex" style="white-space:nowrap;">+ Nouveau</button>
+        </div>
         <select class="select" name="exerciseId" id="qpr-exercise">
           ${sortedEx
             .map(
@@ -293,6 +296,39 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
             )
             .join("")}
         </select>
+        <div id="qpr-no-match" style="display:none;margin-top:6px;">
+          <button type="button" class="btn btn-secondary btn-sm btn-full" id="qpr-quick-create-trigger">＋ Créer cet exercice</button>
+        </div>
+
+        <!-- Mini-formulaire inline de création rapide d'un exercice -->
+        <div id="qpr-new-ex-box" class="card" style="display:none;margin-top:8px;padding:11px;background:var(--bg-elevated);">
+          <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">✨ Nouvel exercice</div>
+          <div class="field" style="margin-bottom:8px;">
+            <label>Nom</label>
+            <input class="input" type="text" id="qpr-new-name" placeholder="Ex: Fentes bulgares" style="padding:8px 10px;font-size:13.5px;" />
+          </div>
+          <div class="input-row" style="margin-bottom:8px;">
+            <div class="field" style="margin-bottom:0;">
+              <label>Muscle</label>
+              <select class="select" id="qpr-new-muscle" style="padding:8px 10px;font-size:13px;">
+                ${Object.values(MUSCLE_GROUPS)
+                  .map((g) => `<option value="${g.id}">${escapeHtml(g.label)}</option>`)
+                  .join("")}
+              </select>
+            </div>
+            <div class="field" style="margin-bottom:0;justify-content:center;">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:16px;font-size:12px;">
+                <input type="checkbox" id="qpr-new-assisted" />
+                Assisté (-)
+              </label>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-primary btn-sm" id="qpr-confirm-new-ex" style="flex:1;">Ajouter & Sélectionner</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="qpr-cancel-new-ex">Annuler</button>
+          </div>
+        </div>
+
         <div id="qpr-hint" style="font-size:12px;color:var(--text-secondary);margin-top:5px;"></div>
       </div>
 
@@ -347,11 +383,81 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
       const weightInput = el.querySelector("#qpr-weight");
       const hint = el.querySelector("#qpr-hint");
       const prBadge = el.querySelector("#qpr-pr-badge");
+      const noMatchBox = el.querySelector("#qpr-no-match");
+      const quickCreateBtn = el.querySelector("#qpr-quick-create-trigger");
+      const newExBox = el.querySelector("#qpr-new-ex-box");
+      const newNameInput = el.querySelector("#qpr-new-name");
+      const newMuscleSel = el.querySelector("#qpr-new-muscle");
+      const newAssistedChk = el.querySelector("#qpr-new-assisted");
+
+      const getExercises = () =>
+        [...store.state.exercises].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+
+      const openNewExBox = (prefillName = "") => {
+        if (newExBox) newExBox.style.display = "block";
+        if (noMatchBox) noMatchBox.style.display = "none";
+        if (newNameInput) {
+          if (prefillName) newNameInput.value = prefillName;
+          newNameInput.focus();
+        }
+      };
+
+      el.querySelector("#qpr-toggle-new-ex")?.addEventListener("click", () => {
+        if (newExBox.style.display === "block") {
+          newExBox.style.display = "none";
+        } else {
+          openNewExBox(exFilter?.value?.trim() || "");
+        }
+      });
+
+      quickCreateBtn?.addEventListener("click", () => {
+        openNewExBox(exFilter?.value?.trim() || "");
+      });
+
+      el.querySelector("#qpr-cancel-new-ex")?.addEventListener("click", () => {
+        if (newExBox) newExBox.style.display = "none";
+      });
+
+      el.querySelector("#qpr-confirm-new-ex")?.addEventListener("click", async () => {
+        const name = (newNameInput?.value || "").trim();
+        if (!name) {
+          showToast("Indique un nom d'exercice !");
+          return;
+        }
+        const created = await store.saveCustomExercise({
+          name,
+          muscleGroup: newMuscleSel?.value || "dos",
+          equipment: "machine",
+          isAssisted: Boolean(newAssistedChk?.checked),
+          emptyWeightKg: 0
+        });
+        // Met à jour la liste déroulante et sélectionne le nouvel exercice
+        const list = getExercises();
+        if (!list.some((x) => x.id === created.id)) list.push(created);
+        list.sort((a, b) => a.name.localeCompare(b.name, "fr"));
+        exSel.innerHTML = list
+          .map((ex) => `<option value="${escapeHtml(ex.id)}">${escapeHtml(ex.name)}</option>`)
+          .join("");
+        exSel.value = created.id;
+        if (exFilter) exFilter.value = "";
+        if (newExBox) newExBox.style.display = "none";
+        if (noMatchBox) noMatchBox.style.display = "none";
+        showToast(`✨ « ${created.name} » ajouté !`);
+        refreshForSelection(true);
+        weightInput?.focus();
+      });
 
       exFilter?.addEventListener("input", () => {
-        const q = exFilter.value.trim().toLowerCase();
-        const matches = sortedEx.filter((ex) => !q || ex.name.toLowerCase().includes(q));
-        if (matches.length === 0) return;
+        const raw = exFilter.value.trim();
+        const q = raw.toLowerCase();
+        const allEx = getExercises();
+        const matches = allEx.filter((ex) => !q || ex.name.toLowerCase().includes(q));
+        if (matches.length === 0) {
+          if (noMatchBox) noMatchBox.style.display = "block";
+          if (quickCreateBtn) quickCreateBtn.textContent = `＋ Créer « ${raw} »`;
+          return;
+        }
+        if (noMatchBox) noMatchBox.style.display = "none";
         const currentVal = exSel.value;
         exSel.innerHTML = matches
           .map((ex) => `<option value="${escapeHtml(ex.id)}">${escapeHtml(ex.name)}</option>`)
@@ -361,8 +467,8 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
       });
 
       const refreshForSelection = (prefillWeight = true) => {
-        const ex = state.exercises.find((e) => e.id === exSel.value);
-        const rec = state.records[`${selectedAthleteId}_${exSel.value}`];
+        const ex = store.state.exercises.find((e) => e.id === exSel.value);
+        const rec = store.state.records[`${selectedAthleteId}_${exSel.value}`];
         if (!ex) return;
         const parts = [];
         if (rec) {
@@ -423,8 +529,8 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
           showToast("Merci de saisir un poids valide.");
           return;
         }
-        const exObj = state.exercises.find((e) => e.id === fd.get("exerciseId"));
-        const athObj = state.athletes.find((a) => a.id === selectedAthleteId);
+        const exObj = store.state.exercises.find((e) => e.id === fd.get("exerciseId"));
+        const athObj = store.state.athletes.find((a) => a.id === selectedAthleteId);
         const { prsHit } = await store.logQuickPR({
           athleteId: selectedAthleteId,
           exerciseId: fd.get("exerciseId"),
