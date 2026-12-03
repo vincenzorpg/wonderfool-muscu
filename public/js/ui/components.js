@@ -40,6 +40,78 @@ export function showToast(message, type = "info") {
   }, 3400);
 }
 
+/**
+ * Petite animation de félicitations (confettis + pop-up trophée + son + vibration)
+ * déclenchée uniquement quand un nouveau PR est battu !
+ */
+export function triggerPRCelebration({ athleteName, athleteIcon = "🏆", exerciseName, valueKg, previousValueKg = null, isAssisted = false }) {
+  const colors = ["#fb7185", "#38bdf8", "#fbbf24", "#22c55e", "#a855f7", "#ffffff"];
+  const confettiHTML = Array.from({ length: 42 })
+    .map((_, i) => {
+      const left = Math.round(Math.random() * 100);
+      const dur = (1.8 + Math.random() * 1.4).toFixed(2);
+      const delay = (Math.random() * 0.35).toFixed(2);
+      const drift = Math.round((Math.random() - 0.5) * 140);
+      const rot = Math.round(360 + Math.random() * 540);
+      const color = colors[i % colors.length];
+      return `<span class="confetti-piece" style="left:${left}%;background:${color};--dur:${dur}s;--delay:${delay}s;--drift:${drift}px;--rot:${rot}deg;"></span>`;
+    })
+    .join("");
+
+  const delta =
+    previousValueKg !== null && previousValueKg !== undefined
+      ? Math.round((Number(valueKg) - Number(previousValueKg)) * 10) / 10
+      : null;
+  const deltaText =
+    delta !== null && delta > 0
+      ? `+${delta.toLocaleString("fr-FR")} kg vs ancien record !`
+      : "Premier record établi !";
+
+  const overlay = document.createElement("div");
+  overlay.className = "pr-celebration-overlay";
+  overlay.innerHTML = `
+    ${confettiHTML}
+    <div class="pr-celebration-card">
+      <div class="pr-trophy">🏆</div>
+      <h2>NOUVEAU PR !</h2>
+      <div style="font-size:13px;color:var(--text-secondary);font-weight:700;">Bravo ${escapeHtml(athleteIcon)} ${escapeHtml(athleteName)} !</div>
+      <div class="pr-detail">${escapeHtml(exerciseName)} — ${escapeHtml(formatWeight(valueKg, isAssisted))}</div>
+      <div class="pr-delta">${escapeHtml(deltaText)}</div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  // Petite fanfare sonore + vibration joyeuse
+  try {
+    if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 220]);
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = freq;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const start = ctx.currentTime + idx * 0.09;
+      osc.start(start);
+      osc.stop(start + 0.16);
+    });
+  } catch {
+    // ignore audio restrictions
+  }
+
+  const dismiss = () => {
+    overlay.style.opacity = "0";
+    overlay.style.transition = "opacity 0.25s ease";
+    setTimeout(() => overlay.remove(), 260);
+  };
+  overlay.addEventListener("click", dismiss);
+  setTimeout(dismiss, 3400);
+}
+
 export function closeModal() {
   const root = document.getElementById("modal-root");
   if (root) root.innerHTML = "";
@@ -209,6 +281,7 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
 
       <div class="field">
         <label>Machine / Exercice</label>
+        <input class="input" type="search" id="qpr-ex-filter" placeholder="🔍 Filtrer (ex: Hack squat, Poulie…)" style="margin-bottom:6px;padding:9px 11px;font-size:13.5px;" />
         <select class="select" name="exerciseId" id="qpr-exercise">
           ${sortedEx
             .map(
@@ -263,12 +336,25 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
   `;
 
   openModal({
-    title: "⚡ Ajouter un score",
+    title: "⚡ Enregistrer un exercice",
     bodyHTML,
     onMount: (el, close) => {
       const exSel = el.querySelector("#qpr-exercise");
+      const exFilter = el.querySelector("#qpr-ex-filter");
       const weightInput = el.querySelector("#qpr-weight");
       const hint = el.querySelector("#qpr-hint");
+
+      exFilter?.addEventListener("input", () => {
+        const q = exFilter.value.trim().toLowerCase();
+        const matches = sortedEx.filter((ex) => !q || ex.name.toLowerCase().includes(q));
+        if (matches.length === 0) return;
+        const currentVal = exSel.value;
+        exSel.innerHTML = matches
+          .map((ex) => `<option value="${escapeHtml(ex.id)}">${escapeHtml(ex.name)}</option>`)
+          .join("");
+        if (matches.some((m) => m.id === currentVal)) exSel.value = currentVal;
+        refreshForSelection(true);
+      });
 
       const refreshForSelection = (prefillWeight = true) => {
         const ex = state.exercises.find((e) => e.id === exSel.value);
@@ -329,6 +415,8 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
           showToast("Merci de saisir un poids valide.");
           return;
         }
+        const exObj = state.exercises.find((e) => e.id === fd.get("exerciseId"));
+        const athObj = state.athletes.find((a) => a.id === selectedAthleteId);
         const { prsHit } = await store.logQuickPR({
           athleteId: selectedAthleteId,
           exerciseId: fd.get("exerciseId"),
@@ -339,9 +427,16 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
         });
         close();
         if (prsHit.length > 0) {
-          showToast(`🏆 NOUVEAU RECORD ! ${prsHit[0].exerciseName} : ${prsHit[0].value} kg !`, "pr");
+          triggerPRCelebration({
+            athleteName: athObj?.name || selectedAthleteId,
+            athleteIcon: athObj?.avatarInitials || "🏆",
+            exerciseName: prsHit[0].exerciseName,
+            valueKg: prsHit[0].value,
+            previousValueKg: prsHit[0].previousValue,
+            isAssisted: Boolean(exObj?.isAssisted)
+          });
         } else {
-          showToast("✅ Score enregistré et ajouté à la courbe !");
+          showToast(`✅ ${exObj?.name || "Exercice"} (${formatWeight(weightVal, exObj?.isAssisted)}) enregistré !`);
         }
       });
     }
