@@ -14,6 +14,7 @@ import {
 import { bindExercisesEvents, renderExercisesView } from "./ui/view-exercises.js";
 import { bindProgramsEvents, renderProgramsView } from "./ui/view-programs.js";
 import { bindStatsEvents, renderStatsView, setStatsExercise } from "./ui/view-stats.js";
+import { bindTabataEvents, isTabataRunning, renderTabataView } from "./ui/view-tabata.js";
 import { bindWorkoutEvents, renderWorkoutView } from "./ui/view-workout.js";
 
 let currentTab = "workout"; // 'workout' | 'programs' | 'stats' | 'exercises'
@@ -97,6 +98,7 @@ function renderApp(state) {
   let viewHTML = "";
   if (currentTab === "workout") viewHTML = renderWorkoutView(state, ctx);
   else if (currentTab === "programs") viewHTML = renderProgramsView(state, ctx);
+  else if (currentTab === "tabata") viewHTML = renderTabataView(state, ctx);
   else if (currentTab === "stats") viewHTML = renderStatsView(state, ctx);
   else if (currentTab === "exercises") viewHTML = renderExercisesView(state, ctx);
 
@@ -156,11 +158,16 @@ function renderApp(state) {
       </button>
       <button type="button" class="nav-item ${currentTab === "programs" ? "active" : ""}" data-nav="programs">
         <span class="nav-ico">📋</span>
-        <span>Programmes</span>
+        <span>Plans</span>
+      </button>
+      <button type="button" class="nav-item ${currentTab === "tabata" ? "active" : ""}" data-nav="tabata">
+        ${isTabataRunning() ? `<span class="nav-badge"></span>` : ""}
+        <span class="nav-ico">⏱️</span>
+        <span>Tabata</span>
       </button>
       <button type="button" class="nav-item ${currentTab === "stats" ? "active" : ""}" data-nav="stats">
         <span class="nav-ico">📈</span>
-        <span>Stats & PR</span>
+        <span>Stats</span>
       </button>
       <button type="button" class="nav-item ${currentTab === "exercises" ? "active" : ""}" data-nav="exercises">
         <span class="nav-ico">💡</span>
@@ -192,6 +199,7 @@ function renderApp(state) {
   const viewContainer = root.querySelector("#view-container");
   if (currentTab === "workout") bindWorkoutEvents(viewContainer, state, ctx);
   else if (currentTab === "programs") bindProgramsEvents(viewContainer, state, ctx);
+  else if (currentTab === "tabata") bindTabataEvents(viewContainer, ctx);
   else if (currentTab === "stats") bindStatsEvents(viewContainer, state, ctx);
   else if (currentTab === "exercises") bindExercisesEvents(viewContainer, state, ctx);
 }

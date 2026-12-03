@@ -1,4 +1,4 @@
-const CACHE_NAME = "wonderfools-muscu-v2";
+const CACHE_NAME = "wonderfools-muscu-v3";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -16,6 +16,7 @@ const APP_SHELL = [
   "/js/ui/components.js",
   "/js/ui/view-workout.js",
   "/js/ui/view-programs.js",
+  "/js/ui/view-tabata.js",
   "/js/ui/view-stats.js",
   "/js/ui/view-exercises.js"
 ];

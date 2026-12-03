@@ -213,8 +213,8 @@ button {
   border-top: 1px solid var(--border-subtle);
   padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0));
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
 }
 
 .nav-item {
@@ -967,3 +967,52 @@ button {
 
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes slideUp { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* ---------- Tabata & Spotify ---------- */
+.tabata-ring-wrap {
+  position: relative;
+  width: 210px;
+  height: 210px;
+  margin: 6px auto 4px;
+  display: grid;
+  place-items: center;
+}
+
+.tabata-ring {
+  width: 100%;
+  height: 100%;
+}
+
+.tabata-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+}
+
+.tabata-seconds {
+  font-size: 52px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.tabata-sub {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  max-width: 145px;
+}
+
+.btn-spotify {
+  background: #1db954;
+  color: #052e16;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(29, 185, 84, 0.28);
+}
