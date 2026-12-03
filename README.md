@@ -1,6 +1,6 @@
 # 🏋️ Wonderfools Musculation — PWA Mobile Duo (Maëva & David)
 
-Application web mobile (**PWA**) de suivi des séances de musculation en Duo, construite autour des **38 exercices** et records initiaux du Google Sheet *Wonderfools - Musculation*, avec **Cloud Firestore**, **Google Sign-In**, **Firebase Hosting** et fonctionnement hors-ligne.
+Application web mobile (**PWA**) de suivi des séances de musculation en Duo, construite autour des **38 exercices** et records initiaux du Google Sheet *Wonderfools - Musculation*, avec **Firebase Realtime Database**, **Google Sign-In**, **Firebase Hosting** et cache local hors-ligne.
 
 ---
 
@@ -19,87 +19,32 @@ Application web mobile (**PWA**) de suivi des séances de musculation en Duo, co
 
 ---
 
-## 🚀 Mise en route rapide (Mode Démo Local)
+## 🔥 Déploiement automatique via GitHub Actions (zéro installation)
 
-L'application ne nécessite aucun build (`node_modules` inutile). Tu peux la tester immédiatement en local avec au choix :
+Le projet est déjà configuré pour **`wonderfool---muscu`** (`https://wonderfool---muscu-default-rtdb.europe-west1.firebasedatabase.app`).
 
-```powershell
-# Avec Node.js (recommandé, également nécessaire pour Firebase CLI)
-npx -y serve public -l 8080
+### 1. Vérifier Google Sign-In
+Dans la [Console Firebase](https://console.firebase.google.com/) > **Authentication > Sign-in method**, vérifie que **Google** est activé.
 
-# Ou avec l'émulateur Firebase Hosting
-npx -y firebase-tools@latest emulators:start --only hosting
-
-# Ou avec Python (si installé)
-python -m http.server 8080 -d public
-```
-
-Puis ouvre `http://localhost:8080` dans ton navigateur (ou en vue mobile via F12).
-Tant que `public/js/firebase-config.js` contient les valeurs d'exemple, l'app démarre automatiquement en **Mode Démo Local** avec tes 38 exercices et records réels déjà chargés.
-
----
-
-## 🔥 Brancher ton projet Firebase & Déployer la PWA
-
-### 1. Renseigner ta configuration Firebase
-1. Ouvre la [Console Firebase](https://console.firebase.google.com/) > **Paramètres du projet** > **Vos applications** > **Application Web (`</>`)**.
-2. Copie l'objet `firebaseConfig` dans `public/js/firebase-config.js`.
-3. Remplace `"REMPLACER_PAR_TON_PROJECT_ID_FIREBASE"` dans `.firebaserc` par ton vrai **Project ID**.
-
-### 2. Activer Google Sign-In & autoriser Maëva et David
-1. Dans **Authentication > Sign-in method**, vérifie que **Google** est activé.
-2. Dans **Firestore Database**, crée une collection `members` et ajoute un document par compte Google autorisé (l'**ID du document** doit être l'adresse email en minuscules) :
-   - Document ID : `email.david@gmail.com`
-     ```json
-     {
-       "email": "email.david@gmail.com",
-       "displayName": "David",
-       "athleteId": "david",
-       "role": "admin",
-       "active": true
-     }
-     ```
-   - Document ID : `email.maeva@gmail.com`
-     ```json
-     {
-       "email": "email.maeva@gmail.com",
-       "displayName": "Maëva",
-       "athleteId": "maeva",
-       "role": "admin",
-       "active": true
-     }
-     ```
-   *(Les règles `firestore.rules` bloquent automatiquement tout autre compte Google non listé dans `members`.)*
-
-### 3. Déployer automatiquement via GitHub Actions (recommandé, zéro installation)
-Le workflow `.github/workflows/firebase-deploy.yml` déploie automatiquement **Firebase Hosting**, **`firestore.rules`** et **`firestore.indexes.json`** à chaque `git push` sur `main` (ou manuellement depuis l'onglet **Actions**).
-
+### 2. Activer le déploiement automatique GitHub Actions
 1. Dans la **Console Firebase** > **Paramètres du projet** > **Comptes de service** > **Générer une nouvelle clé privée** (télécharge un fichier `.json`).
-2. Sur GitHub (`vincenzorpg/wonderfool-muscu`) > **Settings** > **Secrets and variables** > **Actions** > **New repository secret** :
+2. Sur GitHub (`https://github.com/vincenzorpg/wonderfool-muscu/settings/secrets/actions`) > **New repository secret** :
    - **Name** : `FIREBASE_SERVICE_ACCOUNT`
-   - **Secret** : colle tout le contenu du fichier `.json` téléchargé.
-3. Va dans l'onglet **Actions** sur GitHub > **Deploy Wonderfools Musculation to Firebase** > **Run workflow**.
+   - **Secret** : colle tout le contenu du fichier `.json`.
+3. Dans l'onglet **Actions** de GitHub > **Deploy Wonderfools Musculation to Firebase** > **Run workflow**.
 
-*(Alternative locale avec Node.js : `npx -y firebase-tools@latest login` puis `npx -y firebase-tools@latest deploy`.)*
+Le workflow déploie automatiquement :
+- la PWA sur `https://wonderfool---muscu.web.app`
+- les règles de sécurité `database.rules.json` sur ta **Realtime Database**.
 
-À la première connexion sur ton URL `https://wonderfool---muscu.web.app`, l'application migre automatiquement une seule fois les **38 exercices**, **PR**, **dates** et **6 programmes** dans Firestore (`meta/migration`).
+### 3. Premier lancement & autorisation de Maëva
+1. Ouvre `https://wonderfool---muscu.web.app` et connecte-toi avec **`vincent.david.perso@gmail.com`** (déjà pré-autorisé comme admin dans `database.rules.json`).
+2. Tes **38 exercices**, **PR**, **dates** et **6 programmes** sont automatiquement migrés dans Realtime Database au premier lancement.
+3. Ouvre **⚙️ Paramètres > 🔐 Accès Google autorisés** directement dans l'app et ajoute l'adresse Gmail de **Maëva** (elle pourra aussitôt se connecter depuis son téléphone !).
 
 ---
 
 ## 📱 Installer sur iPhone & Android
 
-- **iPhone (Safari)** : ouvre l'URL `https://<ton-projet>.web.app`, touche **Partager** (icône flèche vers le haut) → **Sur l'écran d'accueil**.
+- **iPhone (Safari)** : ouvre `https://wonderfool---muscu.web.app`, touche **Partager** → **Sur l'écran d'accueil**.
 - **Android (Chrome)** : ouvre l'URL et touche la bannière **Installer** (ou menu `⋮` → **Installer l'application**).
-
----
-
-## 🌿 Dépôt Git
-
-Le dépôt Git est déjà initialisé sur la branche `main`. Pour le pousser sur GitHub :
-
-```powershell
-git remote add origin https://github.com/<ton-compte>/wonderfools-musculation.git
-git add .
-git commit -m "Initial commit: Wonderfools Musculation PWA"
-git push -u origin main
-```

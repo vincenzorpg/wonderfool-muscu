@@ -50,8 +50,8 @@ function renderAuthScreen(state) {
           isUnauth
             ? `
           <p style="margin:0;font-size:13px;color:var(--text-secondary);text-align:left;">
-            Pour autoriser ce compte, crée un document dans Firestore > collection <code>members</code> avec l'ID
-            <code>${escapeHtml(state.user?.email || "")}</code> contenant <code>{ active: true, role: "admin", email: "${escapeHtml(state.user?.email || "")}", athleteId: "david" }</code>.
+            Ton compte Google <code>${escapeHtml(state.user?.email || "")}</code> n'est pas encore dans la liste des membres autorisés.
+            Demande à David de se connecter et d'ajouter ton email dans <strong>⚙️ Paramètres > Accès Google autorisés</strong>.
           </p>
           <button type="button" class="btn btn-secondary btn-full" id="auth-signout-btn">Changer de compte Google</button>
         `

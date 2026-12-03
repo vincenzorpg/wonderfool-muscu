@@ -1,0 +1,63 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "config": {
+      "allowedEmails": {
+        ".read": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com'",
+        ".write": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com'",
+        ".validate": "newData.isString() && newData.val().length <= 4000"
+      }
+    },
+
+    "athletes": {
+      ".read": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+      ".write": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+      "$athleteId": {
+        ".validate": "newData.hasChildren(['id', 'name', 'color']) && newData.child('id').val() == $athleteId && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 40"
+      }
+    },
+
+    "exercises": {
+      ".read": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+      ".write": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+      "$exerciseId": {
+        ".validate": "newData.hasChildren(['id', 'name', 'muscleGroup', 'equipment']) && newData.child('id').val() == $exerciseId && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 100"
+      }
+    },
+
+    "programs": {
+      ".read": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+      ".write": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+      "$programId": {
+        ".validate": "newData.hasChildren(['id', 'name', 'category']) && newData.child('id').val() == $programId && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 80"
+      }
+    },
+
+    "workouts": {
+      ".read": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+      ".write": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+      ".indexOn": ["athleteId", "date"],
+      "$workoutId": {
+        ".validate": "newData.hasChildren(['id', 'athleteId', 'date', 'type']) && newData.child('id').val() == $workoutId && newData.child('date').isString() && newData.child('date').val().length == 10"
+      }
+    },
+
+    "records": {
+      ".read": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+      ".write": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+      "$recordId": {
+        ".validate": "newData.hasChildren(['id', 'athleteId', 'exerciseId', 'bestWeightKg']) && newData.child('id').val() == $recordId && newData.child('bestWeightKg').isNumber() && newData.child('bestWeightKg').val() >= -200 && newData.child('bestWeightKg').val() <= 1000"
+      }
+    },
+
+    "meta": {
+      "migration": {
+        ".read": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+        ".write": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+        ".validate": "newData.hasChildren(['sheetImported', 'importedAt', 'version']) && newData.child('sheetImported').isBoolean()"
+      }
+    }
+  }
+}

@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy Hosting & Firestore
+    name: Deploy Hosting & Realtime Database Rules
     runs-on: ubuntu-latest
 
     steps:
@@ -34,12 +34,12 @@ jobs:
           printf '%s' "$SA_JSON" > "${RUNNER_TEMP}/firebase-sa.json"
           chmod 600 "${RUNNER_TEMP}/firebase-sa.json"
 
-      - name: Deploy Firebase Hosting, Firestore Rules & Indexes
+      - name: Deploy Firebase Hosting & Realtime Database Rules
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
         run: |
           npx -y firebase-tools@latest deploy \
-            --only hosting,firestore \
+            --only hosting,database \
             --project wonderfool---muscu \
             --non-interactive
 

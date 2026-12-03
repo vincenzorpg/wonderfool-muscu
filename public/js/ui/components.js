@@ -391,17 +391,49 @@ export function openExerciseDetailModal(exercise, state, onNavigateToChart = nul
 // ---------- Modale Paramètres, Backup & Membres ----------
 export function openSettingsModal(state) {
   const isDemo = state.mode === "demo";
+  const isAdmin = state.user?.role === "admin";
   const bodyHTML = `
     <div class="card" style="margin-bottom:12px;">
       <div class="card-title" style="font-size:14px;">☁️ État de la connexion</div>
       <p class="card-sub" style="margin-top:4px;">
         ${
           isDemo
-            ? "Mode Démo Local actif (navigateur). Pour synchroniser en direct sur vos téléphones, colle ton objet <code>firebaseConfig</code> dans <code>public/js/firebase-config.js</code> puis déploie sur Firebase Hosting."
-            : `Connecté en direct à Firebase Cloud Firestore en tant que <strong>${escapeHtml(state.user?.email || "")}</strong> (${escapeHtml(state.user?.role || "member")}).`
+            ? "Mode Démo Local actif (navigateur)."
+            : `Connecté en direct à Firebase Realtime Database en tant que <strong>${escapeHtml(state.user?.email || "")}</strong> (${escapeHtml(state.user?.role || "member")}).`
         }
       </p>
     </div>
+
+    ${
+      isAdmin && !isDemo
+        ? `
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-title" style="font-size:14px;margin-bottom:6px;">🔐 Accès Google autorisés</div>
+        <p class="card-sub" style="margin-bottom:8px;">Ajoute l'adresse Gmail de Maëva (ou d'autres membres Wonderfools) pour leur donner accès à l'app.</p>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">
+          ${(state.allowedEmails || [])
+            .map(
+              (email) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:10px;background:var(--bg-elevated);font-size:13px;">
+              <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(email)}</span>
+              ${
+                email === "vincent.david.perso@gmail.com"
+                  ? `<span class="tag success">Admin</span>`
+                  : `<button type="button" class="del-set-btn" data-remove-email="${escapeHtml(email)}" title="Retirer l'accès">✕</button>`
+              }
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+        <form id="add-email-form" style="display:flex;gap:6px;">
+          <input class="input" type="email" name="email" placeholder="email.maeva@gmail.com" required />
+          <button type="submit" class="btn btn-primary btn-sm">Autoriser</button>
+        </form>
+      </div>
+    `
+        : ""
+    }
 
     <div class="card" style="margin-bottom:12px;">
       <div class="card-title" style="font-size:14px;margin-bottom:8px;">🎨 Apparence</div>
@@ -446,6 +478,26 @@ export function openSettingsModal(state) {
     title: "⚙️ Paramètres Wonderfools",
     bodyHTML,
     onMount: (el, close) => {
+      el.querySelector("#add-email-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const ok = await store.addAllowedEmail(fd.get("email"));
+        if (ok) {
+          showToast("✅ Email autorisé en temps réel !");
+          close();
+          openSettingsModal(store.state);
+        }
+      });
+
+      el.querySelectorAll("[data-remove-email]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await store.removeAllowedEmail(btn.dataset.removeEmail);
+          showToast("Accès retiré.");
+          close();
+          openSettingsModal(store.state);
+        });
+      });
+
       el.querySelector("#settings-toggle-theme")?.addEventListener("click", () => {
         store.toggleTheme();
         close();

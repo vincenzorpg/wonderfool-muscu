@@ -1,12 +1,11 @@
 /**
- * Store réactif unifié — Wonderfools Musculation
+ * Store réactif unifié — Wonderfools Musculation (Firebase Realtime Database)
  *
  * Supporte nativement deux modes transparents :
- * 1. Mode Firebase Live : Google Sign-In + Cloud Firestore avec persistance hors-ligne
- *    (`persistentLocalCache`) et synchronisation temps réel multi-téléphones (`onSnapshot`).
- * 2. Mode Démo Local (`localStorage`) : activé automatiquement si `firebase-config.js`
- *    contient encore les placeholders ou sur choix utilisateur, pré-rempli avec les 38
- *    exercices et records réels de Maëva & David importés du Google Sheet.
+ * 1. Mode Firebase Live : Google Sign-In + Firebase Realtime Database (RTDB)
+ *    avec synchronisation temps réel multi-téléphones (`onValue`) + cache local hors-ligne.
+ * 2. Mode Démo Local (`localStorage`) : activable depuis l'écran de connexion pour tester
+ *    sans compte, pré-rempli avec les 38 exercices et records réels de Maëva & David.
  */
 
 import { FIREBASE_CONFIG, FIREBASE_SDK_VERSION, isFirebaseConfigured } from "../firebase-config.js";
@@ -15,7 +14,9 @@ import { PRESET_PROGRAMS } from "../data/programs-seed.js";
 import { computeSetVolume, estimate1RM, isBetterWeight, round1, todayISO } from "./metrics.js";
 
 const LOCAL_STORAGE_KEY = "wonderfools_muscu_state_v1";
+const RTDB_CACHE_KEY = "wonderfools_rtdb_offline_cache_v1";
 const THEME_STORAGE_KEY = "wonderfools_theme_v1";
+const ADMIN_EMAIL = "vincent.david.perso@gmail.com";
 
 function buildInitialSeedData() {
   const nowISO = new Date().toISOString();
@@ -81,6 +82,28 @@ function buildInitialSeedData() {
   };
 }
 
+function mapToList(obj) {
+  if (!obj || typeof obj !== "object") return [];
+  return Object.values(obj).filter(Boolean);
+}
+
+function parseAllowedEmails(pipeString) {
+  if (!pipeString || typeof pipeString !== "string") return [ADMIN_EMAIL];
+  const emails = pipeString
+    .split("|")
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.includes("@"));
+  if (!emails.includes(ADMIN_EMAIL)) emails.unshift(ADMIN_EMAIL);
+  return Array.from(new Set(emails));
+}
+
+function formatAllowedEmails(list) {
+  const unique = Array.from(
+    new Set([ADMIN_EMAIL, ...list.map((s) => s.trim().toLowerCase()).filter((s) => s.includes("@"))])
+  );
+  return `|${unique.join("|")}|`;
+}
+
 class WonderfoolsStore {
   constructor() {
     this.listeners = new Set();
@@ -102,9 +125,10 @@ class WonderfoolsStore {
       programs: [],
       workouts: [],
       records: {},
+      allowedEmails: [ADMIN_EMAIL],
       migration: null,
 
-      // Séance en cours (partagée en mémoire + sauvegardée en brouillon local pour résister au refresh!)
+      // Séance en cours (sauvegardée en brouillon local pour résister au refresh)
       activeSession: null
     };
 
@@ -131,7 +155,45 @@ class WonderfoolsStore {
 
   _patch(partial) {
     this.state = { ...this.state, ...partial };
+    if (this.state.mode === "firebase" && this.state.authStatus === "ready") {
+      this._saveOfflineCache();
+    }
     this._emit();
+  }
+
+  _saveOfflineCache() {
+    try {
+      localStorage.setItem(
+        RTDB_CACHE_KEY,
+        JSON.stringify({
+          athletes: this.state.athletes,
+          exercises: this.state.exercises,
+          programs: this.state.programs,
+          workouts: this.state.workouts,
+          records: this.state.records
+        })
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }
+
+  _restoreOfflineCache() {
+    try {
+      const raw = localStorage.getItem(RTDB_CACHE_KEY);
+      if (!raw) return;
+      const c = JSON.parse(raw);
+      this.state = {
+        ...this.state,
+        athletes: c.athletes?.length ? c.athletes : INITIAL_ATHLETES,
+        exercises: c.exercises || [],
+        programs: c.programs || [],
+        workouts: c.workouts || [],
+        records: c.records || {}
+      };
+    } catch {
+      // ignore
+    }
   }
 
   setTheme(theme) {
@@ -229,23 +291,18 @@ class WonderfoolsStore {
 
   async _initFirebase() {
     const base = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}`;
-    const [appMod, authMod, fsMod] = await Promise.all([
+    const [appMod, authMod, dbMod] = await Promise.all([
       import(`${base}/firebase-app.js`),
       import(`${base}/firebase-auth.js`),
-      import(`${base}/firebase-firestore.js`)
+      import(`${base}/firebase-database.js`)
     ]);
 
     const app = appMod.initializeApp(FIREBASE_CONFIG);
     const auth = authMod.getAuth(app);
-    const db = fsMod.initializeFirestore(app, {
-      localCache: fsMod.persistentLocalCache({
-        tabManager: fsMod.persistentMultipleTabManager()
-      })
-    });
+    const db = dbMod.getDatabase(app, FIREBASE_CONFIG.databaseURL);
 
-    this.fb = { app, auth, db, authMod, fsMod };
+    this.fb = { app, auth, db, authMod, dbMod };
 
-    // Gère un éventuel retour de signInWithRedirect sur mobile
     try {
       await authMod.getRedirectResult(auth);
     } catch (err) {
@@ -265,48 +322,35 @@ class WonderfoolsStore {
       }
 
       const email = (fbUser.email || "").toLowerCase();
-      try {
-        const memberRef = fsMod.doc(db, "members", email);
-        const memberSnap = await fsMod.getDoc(memberRef);
-        if (!memberSnap.exists() || memberSnap.data()?.active !== true) {
-          this._patch({
-            mode: "firebase",
-            authStatus: "unauthorized",
-            user: {
-              uid: fbUser.uid,
-              email,
-              displayName: fbUser.displayName || email,
-              photoURL: fbUser.photoURL,
-              role: "none"
-            },
-            authError: `Le compte ${email} n'est pas encore autorisé dans la collection Firestore "members".`
-          });
-          return;
-        }
+      const isAdmin = email === ADMIN_EMAIL;
 
-        const memberData = memberSnap.data();
+      try {
+        // Test d'accès réel sur RTDB (validé côté serveur par database.rules.json)
+        const migSnap = await dbMod.get(dbMod.ref(db, "meta/migration"));
+
+        this._restoreOfflineCache();
         this._patch({
           mode: "firebase",
           authStatus: "ready",
           authError: null,
-          activeAthleteId: memberData.athleteId || "maeva",
+          activeAthleteId: isAdmin ? "david" : "maeva",
           user: {
             uid: fbUser.uid,
             email,
-            displayName: memberData.displayName || fbUser.displayName || email,
+            displayName: fbUser.displayName || email,
             photoURL: fbUser.photoURL,
-            role: memberData.role || "member"
+            role: isAdmin ? "admin" : "member"
           }
         });
 
-        await this._attachFirestoreListeners();
+        await this._attachRealtimeListeners(migSnap.exists() && migSnap.val()?.sheetImported === true, isAdmin);
       } catch (err) {
-        console.error("[Membership check error]", err);
+        console.error("[RTDB access check error]", err);
         this._patch({
           mode: "firebase",
           authStatus: "unauthorized",
-          user: { uid: fbUser.uid, email, displayName: fbUser.displayName || email },
-          authError: `Accès refusé ou collection "members/${email}" manquante (${err.code || err.message}).`
+          user: { uid: fbUser.uid, email, displayName: fbUser.displayName || email, role: "none" },
+          authError: `Le compte ${email} n'est pas encore autorisé. Demande à David d'ajouter ton email dans Paramètres > Accès Wonderfools.`
         });
       }
     });
@@ -351,53 +395,84 @@ class WonderfoolsStore {
     this.unsubscribers = [];
   }
 
-  async _attachFirestoreListeners() {
-    const { db, fsMod } = this.fb;
+  async _attachRealtimeListeners(alreadyMigrated, isAdmin) {
+    const { db, dbMod } = this.fb;
     this._patch({ syncing: true });
 
-    // Vérifier si la migration initiale du Sheet a déjà eu lieu
-    const migRef = fsMod.doc(db, "meta", "migration");
-    const migSnap = await fsMod.getDoc(migRef);
-    if (!migSnap.exists() || !migSnap.data()?.sheetImported) {
-      await this.migrateSheetToFirestore();
+    if (!alreadyMigrated) {
+      await this.migrateSheetToFirebase();
     }
 
-    const bindCol = (colName, transform) => {
-      const unsub = fsMod.onSnapshot(
-        fsMod.collection(db, colName),
-        (snap) => {
-          const items = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
-          transform(items);
-        },
-        (err) => console.error(`[Firestore snapshot ${colName}]`, err)
+    const bindPath = (path, handler) => {
+      const unsub = dbMod.onValue(
+        dbMod.ref(db, path),
+        (snap) => handler(snap.val()),
+        (err) => console.error(`[RTDB listener ${path}]`, err)
       );
       this.unsubscribers.push(unsub);
     };
 
-    bindCol("athletes", (items) => {
-      const sorted = items.sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
-      this._patch({ athletes: sorted.length ? sorted : INITIAL_ATHLETES, syncing: false });
+    bindPath("athletes", (val) => {
+      const list = mapToList(val).sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+      this._patch({ athletes: list.length ? list : INITIAL_ATHLETES, syncing: false });
     });
-    bindCol("exercises", (items) => {
-      this._patch({ exercises: items.sort((a, b) => a.name.localeCompare(b.name, "fr")) });
+
+    bindPath("exercises", (val) => {
+      const list = mapToList(val)
+        .map((ex) => ({
+          ...ex,
+          secondaryMuscles: Array.isArray(ex.secondaryMuscles) ? ex.secondaryMuscles : [],
+          machineSettings: ex.machineSettings && typeof ex.machineSettings === "object" ? ex.machineSettings : {},
+          tips: ex.tips || {}
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+      this._patch({ exercises: list });
     });
-    bindCol("programs", (items) => {
-      this._patch({ programs: items });
+
+    bindPath("programs", (val) => {
+      const list = mapToList(val).map((p) => ({
+        ...p,
+        sessions: Array.isArray(p.sessions)
+          ? p.sessions.map((s) => ({ ...s, exercises: Array.isArray(s.exercises) ? s.exercises : [] }))
+          : []
+      }));
+      this._patch({ programs: list });
     });
-    bindCol("workouts", (items) => {
-      this._patch({ workouts: items.sort((a, b) => (b.date || "").localeCompare(a.date || "")) });
+
+    bindPath("workouts", (val) => {
+      const list = mapToList(val)
+        .map((w) => ({
+          ...w,
+          entries: Array.isArray(w.entries) ? w.entries : [],
+          prsHit: Array.isArray(w.prsHit) ? w.prsHit : []
+        }))
+        .sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.endedAt || "").localeCompare(a.endedAt || ""));
+      this._patch({ workouts: list });
     });
-    bindCol("records", (items) => {
+
+    bindPath("records", (val) => {
       const map = {};
-      for (const r of items) map[r.id] = r;
+      for (const [k, rec] of Object.entries(val || {})) {
+        if (!rec) continue;
+        map[k] = {
+          ...rec,
+          history: Array.isArray(rec.history) ? rec.history : []
+        };
+      }
       this._patch({ records: map });
     });
+
+    if (isAdmin) {
+      bindPath("config/allowedEmails", (val) => {
+        this._patch({ allowedEmails: parseAllowedEmails(val) });
+      });
+    }
   }
 
   /**
-   * Migration unique propre des 38 exercices, 2 profils, 6 programmes et PR du Sheet vers Firestore
+   * Migration unique propre des 38 exercices, 2 profils, 6 programmes et PR du Sheet vers RTDB
    */
-  async migrateSheetToFirestore() {
+  async migrateSheetToFirebase() {
     const seed = buildInitialSeedData();
     if (this.state.mode === "demo") {
       this._saveLocal(seed);
@@ -412,27 +487,48 @@ class WonderfoolsStore {
       return;
     }
 
-    const { db, fsMod } = this.fb;
-    const batch = fsMod.writeBatch(db);
-    for (const a of seed.athletes) {
-      batch.set(fsMod.doc(db, "athletes", a.id), a, { merge: true });
-    }
-    for (const ex of seed.exercises) {
-      batch.set(fsMod.doc(db, "exercises", ex.id), ex, { merge: true });
-    }
-    for (const prog of seed.programs) {
-      batch.set(fsMod.doc(db, "programs", prog.id), prog, { merge: true });
-    }
-    for (const rec of Object.values(seed.records)) {
-      batch.set(fsMod.doc(db, "records", rec.id), rec, { merge: true });
-    }
-    batch.set(fsMod.doc(db, "meta", "migration"), {
+    const { db, dbMod } = this.fb;
+    const updates = {};
+    for (const a of seed.athletes) updates[`athletes/${a.id}`] = a;
+    for (const ex of seed.exercises) updates[`exercises/${ex.id}`] = ex;
+    for (const prog of seed.programs) updates[`programs/${prog.id}`] = prog;
+    for (const [recId, rec] of Object.entries(seed.records)) updates[`records/${recId}`] = rec;
+    updates["meta/migration"] = {
       sheetImported: true,
       importedAt: new Date().toISOString(),
       version: 1,
       importedByUid: this.state.user?.uid || "unknown"
-    });
-    await batch.commit();
+    };
+
+    await dbMod.update(dbMod.ref(db), updates);
+  }
+
+  // ---------- Gestion des emails autorisés (Admin) ----------
+
+  async addAllowedEmail(rawEmail) {
+    const email = String(rawEmail || "").trim().toLowerCase();
+    if (!email || !email.includes("@")) return false;
+    const next = Array.from(new Set([...this.state.allowedEmails, email]));
+    if (this.state.mode === "firebase" && this.fb) {
+      const { db, dbMod } = this.fb;
+      await dbMod.set(dbMod.ref(db, "config/allowedEmails"), formatAllowedEmails(next));
+    } else {
+      this._patch({ allowedEmails: next });
+    }
+    return true;
+  }
+
+  async removeAllowedEmail(rawEmail) {
+    const email = String(rawEmail || "").trim().toLowerCase();
+    if (email === ADMIN_EMAIL) return false;
+    const next = this.state.allowedEmails.filter((e) => e !== email);
+    if (this.state.mode === "firebase" && this.fb) {
+      const { db, dbMod } = this.fb;
+      await dbMod.set(dbMod.ref(db, "config/allowedEmails"), formatAllowedEmails(next));
+    } else {
+      this._patch({ allowedEmails: next });
+    }
+    return true;
   }
 
   // ---------- Brouillon de séance active ----------
@@ -463,24 +559,6 @@ class WonderfoolsStore {
 
   // ---------- Enregistrement séance & PR ----------
 
-  async _persistDoc(colName, id, data) {
-    if (this.state.mode === "firebase" && this.fb) {
-      const { db, fsMod } = this.fb;
-      await fsMod.setDoc(fsMod.doc(db, colName, id), data);
-    }
-  }
-
-  async _deleteDoc(colName, id) {
-    if (this.state.mode === "firebase" && this.fb) {
-      const { db, fsMod } = this.fb;
-      await fsMod.deleteDoc(fsMod.doc(db, colName, id));
-    }
-  }
-
-  /**
-   * Sauvegarde une séance complète (pour un athlète) et met à jour les records automatiquement.
-   * Retourne la liste des PR battus (`prsHit`).
-   */
   async saveWorkout({ athleteId, date, startedAt, programId = null, sessionName, type = "session", notes = "", entries }) {
     const nowISO = new Date().toISOString();
     const exMap = new Map(this.state.exercises.map((e) => [e.id, e]));
@@ -534,7 +612,6 @@ class WonderfoolsStore {
         totalVolumeKg: entryVolume
       });
 
-      // Mise à jour du record (PR)
       const recId = `${athleteId}_${ex.id}`;
       const prevRec = updatedRecords[recId] || null;
       const hitWeightPR = isBetterWeight(bestWeightKg, prevRec?.bestWeightKg);
@@ -614,13 +691,12 @@ class WonderfoolsStore {
     };
 
     if (this.state.mode === "firebase" && this.fb) {
-      const { db, fsMod } = this.fb;
-      const batch = fsMod.writeBatch(db);
-      batch.set(fsMod.doc(db, "workouts", workout.id), workout);
+      const { db, dbMod } = this.fb;
+      const updates = { [`workouts/${workout.id}`]: workout };
       for (const rec of recordWrites) {
-        batch.set(fsMod.doc(db, "records", rec.id), rec);
+        updates[`records/${rec.id}`] = rec;
       }
-      await batch.commit();
+      await dbMod.update(dbMod.ref(db), updates);
     } else {
       const nextWorkouts = [workout, ...this.state.workouts];
       this._patch({ workouts: nextWorkouts, records: updatedRecords });
@@ -651,8 +727,9 @@ class WonderfoolsStore {
   }
 
   async deleteWorkout(workoutId) {
-    if (this.state.mode === "firebase") {
-      await this._deleteDoc("workouts", workoutId);
+    if (this.state.mode === "firebase" && this.fb) {
+      const { db, dbMod } = this.fb;
+      await dbMod.remove(dbMod.ref(db, `workouts/${workoutId}`));
     } else {
       const next = this.state.workouts.filter((w) => w.id !== workoutId);
       this._patch({ workouts: next });
@@ -672,8 +749,9 @@ class WonderfoolsStore {
       updatedAt: new Date().toISOString()
     };
 
-    if (this.state.mode === "firebase") {
-      await this._persistDoc("exercises", updated.id, updated);
+    if (this.state.mode === "firebase" && this.fb) {
+      const { db, dbMod } = this.fb;
+      await dbMod.set(dbMod.ref(db, `exercises/${updated.id}`), updated);
     } else {
       const next = this.state.exercises.map((e) => (e.id === exerciseId ? updated : e));
       this._patch({ exercises: next });
@@ -703,8 +781,9 @@ class WonderfoolsStore {
       updatedAt: nowISO
     };
 
-    if (this.state.mode === "firebase") {
-      await this._persistDoc("exercises", ex.id, ex);
+    if (this.state.mode === "firebase" && this.fb) {
+      const { db, dbMod } = this.fb;
+      await dbMod.set(dbMod.ref(db, `exercises/${ex.id}`), ex);
     } else {
       const exists = this.state.exercises.some((e) => e.id === ex.id);
       const next = exists
@@ -731,8 +810,9 @@ class WonderfoolsStore {
       updatedAt: nowISO
     };
 
-    if (this.state.mode === "firebase") {
-      await this._persistDoc("programs", program.id, program);
+    if (this.state.mode === "firebase" && this.fb) {
+      const { db, dbMod } = this.fb;
+      await dbMod.set(dbMod.ref(db, `programs/${program.id}`), program);
     } else {
       const exists = this.state.programs.some((p) => p.id === program.id);
       const next = exists
@@ -745,8 +825,9 @@ class WonderfoolsStore {
   }
 
   async deleteProgram(programId) {
-    if (this.state.mode === "firebase") {
-      await this._deleteDoc("programs", programId);
+    if (this.state.mode === "firebase" && this.fb) {
+      const { db, dbMod } = this.fb;
+      await dbMod.remove(dbMod.ref(db, `programs/${programId}`));
     } else {
       const next = this.state.programs.filter((p) => p.id !== programId);
       this._patch({ programs: next });
@@ -768,8 +849,9 @@ class WonderfoolsStore {
       createdAt: nowISO,
       updatedAt: nowISO
     };
-    if (this.state.mode === "firebase") {
-      await this._persistDoc("athletes", athlete.id, athlete);
+    if (this.state.mode === "firebase" && this.fb) {
+      const { db, dbMod } = this.fb;
+      await dbMod.set(dbMod.ref(db, `athletes/${athlete.id}`), athlete);
     } else {
       if (!this.state.athletes.some((a) => a.id === athlete.id)) {
         this._patch({ athletes: [...this.state.athletes, athlete] });
