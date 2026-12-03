@@ -1,0 +1,469 @@
+rules_version = '2';
+
+// =============================================================================
+// Wonderfools Musculation — Cloud Firestore Security Rules (Prototype)
+// =============================================================================
+//
+// Assumed Data Model / Modèle de données attendu :
+//
+// 1. Collection: members/{email}
+//    Document ID: Adresse e-mail Google en minuscules (ex. "vincent.david.perso@gmail.com")
+//    Fields:
+//      - email: string (required, immutable, == docId, lowercase valid email, 5..120 chars)
+//      - role: string (required, 'admin' | 'member')
+//      - active: bool (required)
+//      - displayName: string (required, 1..60 chars)
+//      - athleteId: string (required, 0..40 chars)
+//      - updatedAt: string (optional, ISO 8601, 19..40 chars)
+//    Access:
+//      - get: utilisateur authentifié (email vérifié) pour son propre doc, OU membre actif
+//      - list: membre actif uniquement
+//      - create/update/delete: admin uniquement (premier admin créé via la Console Firebase)
+//
+// 2. Collection: athletes/{athleteId}
+//    Document ID: Identifiant athlète (ex. "maeva", "david")
+//    Fields:
+//      - id: string (required, immutable, == athleteId, 1..40 chars)
+//      - name: string (required, 1..40 chars)
+//      - color: string (required, 4..20 chars)
+//      - accentSoft: string (required, 4..40 chars)
+//      - avatarInitials: string (required, 1..3 chars)
+//      - createdAt: string (required, immutable, ISO 8601, 19..40 chars)
+//      - updatedAt: string (required, ISO 8601, 19..40 chars)
+//    Access: read/create/update -> membre actif ; delete -> admin
+//
+// 3. Collection: exercises/{exerciseId}
+//    Document ID: Slug exercice (ex. "hack-squat", "chin-assist")
+//    Fields:
+//      - id: string (required, immutable, == exerciseId, 1..80 chars)
+//      - name: string (required, 1..100 chars)
+//      - muscleGroup: string (required, enum: jambes|dos|pectoraux|epaules|bras|abdos)
+//      - secondaryMuscles: list (required, size <= 8)
+//      - equipment: string (required, enum: machine|poulie|halteres|barre|poids_corps)
+//      - isAssisted: bool (required)
+//      - emptyWeightKg: number (required, 0..200)
+//      - tips: map (required, keys subset of [setup, execution, mistakes, progression], chaque valeur <= 1000 chars)
+//      - machineSettings: map (required, size <= 30)
+//      - isCustom: bool (required, non modifiable par un non-admin en update)
+//      - updatedAt: string (required, ISO 8601, 19..40 chars)
+//    Access: read/create/update -> membre actif ; delete -> membre actif si isCustom == true, ou admin
+//
+// 4. Collection: programs/{programId}
+//    Document ID: Slug programme (ex. "prog-ppl")
+//    Fields:
+//      - id: string (required, immutable, == programId, 1..80 chars)
+//      - name: string (required, 1..80 chars)
+//      - category: string (required, enum: ppl|upper_lower|full_body|force|hypertrophie|jambes|custom)
+//      - description: string (required, 0..500 chars)
+//      - daysPerWeek: int (required, 1..7)
+//      - goal: string (required, 0..120 chars)
+//      - isPreset: bool (required, non modifiable par un non-admin en update)
+//      - sessions: list (required, size <= 14)
+//      - updatedAt: string (required, ISO 8601, 19..40 chars)
+//    Access: read/create/update -> membre actif ; delete -> membre actif si isPreset == false, ou admin
+//
+// 5. Collection: workouts/{workoutId}
+//    Document ID: Identifiant unique de séance
+//    Fields:
+//      - id: string (required, immutable, == workoutId, 1..80 chars)
+//      - athleteId: string (required, 1..40 chars)
+//      - date: string (required, YYYY-MM-DD, size == 10)
+//      - startedAt: string (required, "" ou ISO 8601, <= 40 chars)
+//      - endedAt: string (required, "" ou ISO 8601, <= 40 chars)
+//      - durationMin: number (required, 0..600)
+//      - programId: string | null (required, null ou 1..80 chars)
+//      - sessionName: string (required, 0..100 chars)
+//      - type: string (required, enum: session|quick_pr|sheet_import)
+//      - notes: string (required, 0..1000 chars)
+//      - entries: list (required, size <= 40)
+//      - totalVolumeKg: number (required, 0..500000)
+//      - prsHit: list (required, size <= 40)
+//      - createdByUid: string (required, immutable, == request.auth.uid à la création, 1..128 chars)
+//      - updatedAt: string (required, ISO 8601, 19..40 chars)
+//    Access: read/create/update/delete -> membre actif (avec vérification createdByUid)
+//
+// 6. Collection: records/{recordId}
+//    Document ID: Identifiant record (ex. "{athleteId}__{exerciseId}")
+//    Fields:
+//      - id: string (required, immutable, == recordId, 1..130 chars)
+//      - athleteId: string (required, immutable, 1..40 chars)
+//      - exerciseId: string (required, immutable, 1..80 chars)
+//      - bestWeightKg: number (required, -200..1000 — négatif autorisé pour exercices assistés)
+//      - bestWeightReps: number (required, 1..200)
+//      - bestWeightDate: string | null (required, null ou YYYY-MM-DD)
+//      - bestEstimated1RM: number (required, -200..1500)
+//      - best1RMDate: string | null (required, null ou YYYY-MM-DD)
+//      - history: list (required, size <= 500)
+//      - updatedAt: string (required, ISO 8601, 19..40 chars)
+//    Access: read/create/update -> membre actif ; delete -> admin
+//
+// 7. Collection: meta/migration (seul document autorisé dans meta)
+//    Fields:
+//      - sheetImported: bool (required)
+//      - importedAt: string (required, ISO 8601, 19..40 chars)
+//      - version: number (required, 1..1000)
+//      - importedByUid: string (required, 1..128 chars)
+//    Access: read/create/update -> membre actif ; delete -> refusé
+//
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Helper Functions — Authentification & Autorisation (Allowlist RBAC)
+    // =========================================================================
+
+    // Vérifie que l'utilisateur est connecté via Google Sign-In avec un e-mail vérifié.
+    function isAuthenticated() {
+      return request.auth != null &&
+             request.auth.token.email != null &&
+             request.auth.token.email is string &&
+             request.auth.token.email_verified == true;
+    }
+
+    // E-mail normalisé en minuscules issu du jeton d'authentification Firebase.
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // Vérifie si l'utilisateur possède le document (par UID).
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Vérifie que le membre existe dans l'allowlist et est actif.
+    function isActiveMember() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/members/$(authEmail())) &&
+             get(/databases/$(database)/documents/members/$(authEmail())).data.active == true;
+    }
+
+    // Vérifie que le membre actif dispose du rôle 'admin' (source serveur uniquement).
+    function isAdmin() {
+      return isActiveMember() &&
+             get(/databases/$(database)/documents/members/$(authEmail())).data.role == 'admin';
+    }
+
+    // =========================================================================
+    // Helper Functions — Validation Générique & Intégrité
+    // =========================================================================
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function uidUnchanged(field) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field] == request.auth.uid;
+    }
+
+    function uidNotModified(field) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field] == resource.data[field];
+    }
+
+    function isStringBetween(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen;
+    }
+
+    function isNumberBetween(val, minVal, maxVal) {
+      return val is number &&
+             val >= minVal &&
+             val <= maxVal;
+    }
+
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    // Adresse e-mail en minuscules valide (format standard, bornée contre DoS).
+    function isValidLowercaseEmail(email) {
+      return isStringBetween(email, 5, 120) &&
+             email == email.lower() &&
+             email.matches('^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$');
+    }
+
+    // Date au format YYYY-MM-DD (format uniquement).
+    function isValidDateYmd(val) {
+      return val is string &&
+             val.size() == 10 &&
+             val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidNullableDateYmd(val) {
+      return val == null || isValidDateYmd(val);
+    }
+
+    // Date/heure ISO 8601 (ex. "2026-12-03T18:30:00.000Z").
+    function isValidIsoDate(val) {
+      return isStringBetween(val, 19, 40) &&
+             val.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$');
+    }
+
+    function isValidIsoDateOrEmpty(val) {
+      return val is string && (val.size() == 0 || isValidIsoDate(val));
+    }
+
+    // =========================================================================
+    // Domain Validators (Appelés systématiquement en create ET en update)
+    // =========================================================================
+
+    function isValidMember(emailDocId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields(['email', 'role', 'active', 'displayName', 'athleteId', 'updatedAt']) &&
+             hasRequiredFields(['email', 'role', 'active', 'displayName', 'athleteId']) &&
+             isValidLowercaseEmail(emailDocId) &&
+             data.email == emailDocId &&
+             data.role in ['admin', 'member'] &&
+             data.active is bool &&
+             isStringBetween(data.displayName, 1, 60) &&
+             isStringBetween(data.athleteId, 0, 40) &&
+             (!('updatedAt' in data) || isValidIsoDate(data.updatedAt));
+    }
+
+    function isValidAthlete(athleteId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields(['id', 'name', 'color', 'accentSoft', 'avatarInitials', 'createdAt', 'updatedAt']) &&
+             hasRequiredFields(['id', 'name', 'color', 'accentSoft', 'avatarInitials', 'createdAt', 'updatedAt']) &&
+             isStringBetween(data.id, 1, 40) &&
+             data.id == athleteId &&
+             isStringBetween(data.name, 1, 40) &&
+             isStringBetween(data.color, 4, 20) &&
+             isStringBetween(data.accentSoft, 4, 40) &&
+             isStringBetween(data.avatarInitials, 1, 3) &&
+             isValidIsoDate(data.createdAt) &&
+             isValidIsoDate(data.updatedAt);
+    }
+
+    function isValidExerciseTips(tips) {
+      return tips is map &&
+             tips.keys().hasOnly(['setup', 'execution', 'mistakes', 'progression']) &&
+             (!('setup' in tips) || isStringBetween(tips.setup, 0, 1000)) &&
+             (!('execution' in tips) || isStringBetween(tips.execution, 0, 1000)) &&
+             (!('mistakes' in tips) || isStringBetween(tips.mistakes, 0, 1000)) &&
+             (!('progression' in tips) || isStringBetween(tips.progression, 0, 1000));
+    }
+
+    function isValidExercise(exerciseId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+               'id', 'name', 'muscleGroup', 'secondaryMuscles', 'equipment',
+               'isAssisted', 'emptyWeightKg', 'tips', 'machineSettings',
+               'isCustom', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'id', 'name', 'muscleGroup', 'secondaryMuscles', 'equipment',
+               'isAssisted', 'emptyWeightKg', 'tips', 'machineSettings',
+               'isCustom', 'updatedAt'
+             ]) &&
+             isStringBetween(data.id, 1, 80) &&
+             data.id == exerciseId &&
+             isStringBetween(data.name, 1, 100) &&
+             data.muscleGroup in ['jambes', 'dos', 'pectoraux', 'epaules', 'bras', 'abdos'] &&
+             isValidList(data.secondaryMuscles, 8) &&
+             data.equipment in ['machine', 'poulie', 'halteres', 'barre', 'poids_corps'] &&
+             data.isAssisted is bool &&
+             isNumberBetween(data.emptyWeightKg, 0, 200) &&
+             isValidExerciseTips(data.tips) &&
+             data.machineSettings is map &&
+             data.machineSettings.size() <= 30 &&
+             data.isCustom is bool &&
+             isValidIsoDate(data.updatedAt);
+    }
+
+    function isValidProgram(programId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+               'id', 'name', 'category', 'description', 'daysPerWeek',
+               'goal', 'isPreset', 'sessions', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'id', 'name', 'category', 'description', 'daysPerWeek',
+               'goal', 'isPreset', 'sessions', 'updatedAt'
+             ]) &&
+             isStringBetween(data.id, 1, 80) &&
+             data.id == programId &&
+             isStringBetween(data.name, 1, 80) &&
+             data.category in ['ppl', 'upper_lower', 'full_body', 'force', 'hypertrophie', 'jambes', 'custom'] &&
+             isStringBetween(data.description, 0, 500) &&
+             data.daysPerWeek is int &&
+             data.daysPerWeek >= 1 &&
+             data.daysPerWeek <= 7 &&
+             isStringBetween(data.goal, 0, 120) &&
+             data.isPreset is bool &&
+             isValidList(data.sessions, 14) &&
+             isValidIsoDate(data.updatedAt);
+    }
+
+    function isValidWorkout(workoutId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+               'id', 'athleteId', 'date', 'startedAt', 'endedAt', 'durationMin',
+               'programId', 'sessionName', 'type', 'notes', 'entries',
+               'totalVolumeKg', 'prsHit', 'createdByUid', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'id', 'athleteId', 'date', 'startedAt', 'endedAt', 'durationMin',
+               'programId', 'sessionName', 'type', 'notes', 'entries',
+               'totalVolumeKg', 'prsHit', 'createdByUid', 'updatedAt'
+             ]) &&
+             isStringBetween(data.id, 1, 80) &&
+             data.id == workoutId &&
+             isStringBetween(data.athleteId, 1, 40) &&
+             isValidDateYmd(data.date) &&
+             isValidIsoDateOrEmpty(data.startedAt) &&
+             isValidIsoDateOrEmpty(data.endedAt) &&
+             isNumberBetween(data.durationMin, 0, 600) &&
+             (data.programId == null || isStringBetween(data.programId, 1, 80)) &&
+             isStringBetween(data.sessionName, 0, 100) &&
+             data.type in ['session', 'quick_pr', 'sheet_import'] &&
+             isStringBetween(data.notes, 0, 1000) &&
+             isValidList(data.entries, 40) &&
+             isNumberBetween(data.totalVolumeKg, 0, 500000) &&
+             isValidList(data.prsHit, 40) &&
+             isStringBetween(data.createdByUid, 1, 128) &&
+             isValidIsoDate(data.updatedAt);
+    }
+
+    function isValidRecord(recordId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+               'id', 'athleteId', 'exerciseId', 'bestWeightKg', 'bestWeightReps',
+               'bestWeightDate', 'bestEstimated1RM', 'best1RMDate', 'history', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'id', 'athleteId', 'exerciseId', 'bestWeightKg', 'bestWeightReps',
+               'bestWeightDate', 'bestEstimated1RM', 'best1RMDate', 'history', 'updatedAt'
+             ]) &&
+             isStringBetween(data.id, 1, 130) &&
+             data.id == recordId &&
+             isStringBetween(data.athleteId, 1, 40) &&
+             isStringBetween(data.exerciseId, 1, 80) &&
+             isNumberBetween(data.bestWeightKg, -200, 1000) &&
+             isNumberBetween(data.bestWeightReps, 1, 200) &&
+             isValidNullableDateYmd(data.bestWeightDate) &&
+             isNumberBetween(data.bestEstimated1RM, -200, 1500) &&
+             isValidNullableDateYmd(data.best1RMDate) &&
+             isValidList(data.history, 500) &&
+             isValidIsoDate(data.updatedAt);
+    }
+
+    function isValidMigrationMeta() {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields(['sheetImported', 'importedAt', 'version', 'importedByUid']) &&
+             hasRequiredFields(['sheetImported', 'importedAt', 'version', 'importedByUid']) &&
+             data.sheetImported is bool &&
+             isValidIsoDate(data.importedAt) &&
+             isNumberBetween(data.version, 1, 1000) &&
+             isStringBetween(data.importedByUid, 1, 128);
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    // 1. Allowlist des membres Wonderfools (gestion stricte par l'admin)
+    match /members/{email} {
+      // Un utilisateur connecté peut vérifier uniquement son propre document pour
+      // déterminer son accès sans provoquer d'erreur sur une requête list.
+      allow get: if isAuthenticated() && (authEmail() == email || isActiveMember());
+      allow list: if isActiveMember();
+
+      // Aucune auto-inscription ni élévation de privilèges possible côté client.
+      // Le premier administrateur doit être créé manuellement via la Console Firebase.
+      allow create: if isAdmin() && isValidMember(email);
+      allow update: if isAdmin() &&
+                       isValidMember(email) &&
+                       areImmutableFieldsUnchanged(['email']);
+      // Empêche un admin de supprimer accidentellement sa propre entrée active.
+      allow delete: if isAdmin() && authEmail() != email;
+    }
+
+    // 2. Profils athlètes (Maëva, David, invités Wonderfools)
+    match /athletes/{athleteId} {
+      allow read: if isActiveMember();
+      allow create: if isActiveMember() && isValidAthlete(athleteId);
+      allow update: if isActiveMember() &&
+                       isValidAthlete(athleteId) &&
+                       areImmutableFieldsUnchanged(['id', 'createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // 3. Catalogue des exercices & réglages machines
+    match /exercises/{exerciseId} {
+      allow read: if isActiveMember();
+      allow create: if isActiveMember() && isValidExercise(exerciseId);
+      // Empêche un non-admin de basculer isCustom=false -> true pour supprimer un exercice de base.
+      allow update: if isActiveMember() &&
+                       isValidExercise(exerciseId) &&
+                       areImmutableFieldsUnchanged(['id']) &&
+                       (resource.data.isCustom == request.resource.data.isCustom || isAdmin());
+      allow delete: if isActiveMember() && (resource.data.isCustom == true || isAdmin());
+    }
+
+    // 4. Programmes d'entraînement (prédéfinis + personnalisés)
+    match /programs/{programId} {
+      allow read: if isActiveMember();
+      allow create: if isActiveMember() && isValidProgram(programId);
+      // Empêche un non-admin de basculer isPreset=true -> false pour supprimer un programme prédéfini.
+      allow update: if isActiveMember() &&
+                       isValidProgram(programId) &&
+                       areImmutableFieldsUnchanged(['id']) &&
+                       (resource.data.isPreset == request.resource.data.isPreset || isAdmin());
+      allow delete: if isActiveMember() && (resource.data.isPreset == false || isAdmin());
+    }
+
+    // 5. Séances & logs d'entraînement
+    match /workouts/{workoutId} {
+      allow read: if isActiveMember();
+      allow create: if isActiveMember() &&
+                       isValidWorkout(workoutId) &&
+                       uidUnchanged('createdByUid');
+      allow update: if isActiveMember() &&
+                       isValidWorkout(workoutId) &&
+                       areImmutableFieldsUnchanged(['id']) &&
+                       uidNotModified('createdByUid');
+      allow delete: if isActiveMember();
+    }
+
+    // 6. Records personnels (PR) & historiques par athlète / exercice
+    match /records/{recordId} {
+      allow read: if isActiveMember();
+      allow create: if isActiveMember() && isValidRecord(recordId);
+      allow update: if isActiveMember() &&
+                       isValidRecord(recordId) &&
+                       areImmutableFieldsUnchanged(['id', 'athleteId', 'exerciseId']);
+      allow delete: if isAdmin();
+    }
+
+    // 7. Métadonnées de migration initiale (seul le document 'migration' est autorisé)
+    match /meta/migration {
+      allow read: if isActiveMember();
+      allow create: if isActiveMember() &&
+                       isValidMigrationMeta() &&
+                       uidUnchanged('importedByUid');
+      allow update: if isActiveMember() &&
+                       isValidMigrationMeta() &&
+                       (uidNotModified('importedByUid') || uidUnchanged('importedByUid'));
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // Default Deny — Toute autre collection ou sous-collection est refusée
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
