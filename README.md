@@ -71,15 +71,18 @@ Tant que `public/js/firebase-config.js` contient les valeurs d'exemple, l'app d�
      ```
    *(Les règles `firestore.rules` bloquent automatiquement tout autre compte Google non listé dans `members`.)*
 
-### 3. Déployer sur Firebase Hosting + Rules + Index
-Si tu installes [Node.js LTS](https://nodejs.org/), tu peux déployer en 2 commandes :
+### 3. Déployer automatiquement via GitHub Actions (recommandé, zéro installation)
+Le workflow `.github/workflows/firebase-deploy.yml` déploie automatiquement **Firebase Hosting**, **`firestore.rules`** et **`firestore.indexes.json`** à chaque `git push` sur `main` (ou manuellement depuis l'onglet **Actions**).
 
-```powershell
-npx -y firebase-tools@latest login
-npx -y firebase-tools@latest deploy
-```
+1. Dans la **Console Firebase** > **Paramètres du projet** > **Comptes de service** > **Générer une nouvelle clé privée** (télécharge un fichier `.json`).
+2. Sur GitHub (`vincenzorpg/wonderfool-muscu`) > **Settings** > **Secrets and variables** > **Actions** > **New repository secret** :
+   - **Name** : `FIREBASE_SERVICE_ACCOUNT`
+   - **Secret** : colle tout le contenu du fichier `.json` téléchargé.
+3. Va dans l'onglet **Actions** sur GitHub > **Deploy Wonderfools Musculation to Firebase** > **Run workflow**.
 
-À la première connexion sur ton URL `https://<ton-projet>.web.app`, l'application migre automatiquement une seule fois les **38 exercices**, **PR**, **dates** et **6 programmes** dans Firestore (`meta/migration`).
+*(Alternative locale avec Node.js : `npx -y firebase-tools@latest login` puis `npx -y firebase-tools@latest deploy`.)*
+
+À la première connexion sur ton URL `https://wonderfool---muscu.web.app`, l'application migre automatiquement une seule fois les **38 exercices**, **PR**, **dates** et **6 programmes** dans Firestore (`meta/migration`).
 
 ---
 

@@ -1,0 +1,48 @@
+name: Deploy Wonderfools Musculation to Firebase
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy Hosting & Firestore
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify FIREBASE_SERVICE_ACCOUNT secret
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA_JSON" ]; then
+            echo "::error::Le secret GitHub FIREBASE_SERVICE_ACCOUNT est manquant. Ajoute-le dans Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          printf '%s' "$SA_JSON" > "${RUNNER_TEMP}/firebase-sa.json"
+          chmod 600 "${RUNNER_TEMP}/firebase-sa.json"
+
+      - name: Deploy Firebase Hosting, Firestore Rules & Indexes
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+        run: |
+          npx -y firebase-tools@latest deploy \
+            --only hosting,firestore \
+            --project wonderfool---muscu \
+            --non-interactive
+
+      - name: Clean up credentials
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/firebase-sa.json"
