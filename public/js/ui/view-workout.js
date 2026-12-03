@@ -85,64 +85,65 @@ export function renderWorkoutView(state, ctx) {
 }
 
 function renderWorkoutHomeHTML(state, activeAth) {
-  const recentAll = state.workouts.filter((w) => w.type !== "sheet_import").slice(0, 6);
-  const athMap = new Map(state.athletes.map((a) => [a.id, a]));
+  const recentMine = state.workouts
+    .filter((w) => w.type !== "sheet_import" && w.athleteId === activeAth.id)
+    .slice(0, 5);
   const exMap = new Map(state.exercises.map((e) => [e.id, e]));
 
   return `
-    ${renderDuoSwitcher(state.athletes, state.activeAthleteId, false)}
-
     <div class="record-hero-wrap">
-      <button type="button" class="record-big-btn" data-open-quick-pr>
-        <span class="rec-ico">⚡</span>
+      <button
+        type="button"
+        class="record-big-btn"
+        style="background:linear-gradient(135deg, ${activeAth.color}, ${activeAth.id === "maeva" ? "#f43f5e" : "#2563eb"});box-shadow:0 14px 36px ${activeAth.color}44, 0 0 0 8px ${activeAth.color}1a;"
+        data-open-quick-pr
+      >
+        <span class="rec-ico">${escapeHtml(activeAth.avatarInitials || "⚡")}</span>
         <span class="rec-lbl">Record</span>
-        <span class="rec-sub">Enregistrer un exercice</span>
+        <span class="rec-sub">Noter un exercice (${escapeHtml(activeAth.name)})</span>
       </button>
       <button type="button" class="btn btn-ghost btn-sm" data-start-free>
-        🏋️ Ou lancer une séance complète →
+        🏋️ Séance complète →
       </button>
     </div>
 
     ${
-      recentAll.length > 0
+      recentMine.length > 0
         ? `
-      <div class="section-title">Derniers exercices enregistrés</div>
-      ${recentAll
-        .map((w) => {
-          const ath = athMap.get(w.athleteId) || { name: w.athleteId, color: "#38bdf8", avatarInitials: "⚡" };
-          const prCount = (w.prsHit || []).length;
-          const firstEntry = w.entries?.[0];
-          const firstEx = firstEntry ? exMap.get(firstEntry.exerciseId) : null;
-          const detailText =
-            w.type === "quick_pr" && firstEx && firstEntry
-              ? `${firstEx.name} — ${formatWeight(firstEntry.bestWeightKg, firstEx.isAssisted)}`
-              : w.sessionName;
+      <div class="section-title">Derniers scores de ${escapeHtml(activeAth.name)}</div>
+      <div class="card" style="padding:4px 12px;">
+        ${recentMine
+          .map((w) => {
+            const prCount = (w.prsHit || []).length;
+            const firstEntry = w.entries?.[0];
+            const firstEx = firstEntry ? exMap.get(firstEntry.exerciseId) : null;
+            const titleText =
+              w.type === "quick_pr" && firstEx && firstEntry
+                ? firstEx.name
+                : w.sessionName;
+            const scoreText =
+              w.type === "quick_pr" && firstEx && firstEntry
+                ? formatWeight(firstEntry.bestWeightKg, firstEx.isAssisted)
+                : `${w.entries?.length || 0} exo`;
 
-          return `
-            <div class="card" style="padding:11px 13px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <div style="min-width:0;">
-                  <div style="display:flex;align-items:center;gap:6px;">
-                    <span style="font-size:14px;">${escapeHtml(ath.avatarInitials || "")}</span>
-                    <strong style="font-size:12.5px;color:${ath.color}">${escapeHtml(ath.name)}</strong>
-                    <span class="card-sub" style="margin:0;">• ${escapeHtml(formatDateFR(w.date, true))}</span>
-                    ${prCount > 0 ? `<span class="tag pr">🏆 PR</span>` : ""}
-                  </div>
-                  <div style="font-size:14.5px;font-weight:700;margin-top:3px;">${escapeHtml(detailText)}</div>
+            return `
+              <div class="pr-row">
+                <div style="min-width:0;flex:1;">
+                  <strong style="font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(titleText)}</strong>
+                  <span style="font-size:11.5px;color:var(--text-secondary);">${escapeHtml(formatDateFR(w.date, true))}</span>
                 </div>
-                <button type="button" class="del-set-btn" data-delete-workout="${escapeHtml(w.id)}" title="Supprimer">🗑</button>
+                <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                  ${prCount > 0 ? `<span class="tag pr">🏆 PR</span>` : ""}
+                  <strong style="font-size:14px;color:${activeAth.color}">${escapeHtml(scoreText)}</strong>
+                  <button type="button" class="del-set-btn" data-delete-workout="${escapeHtml(w.id)}" title="Supprimer">🗑</button>
+                </div>
               </div>
-            </div>
-          `;
-        })
-        .join("")}
-    `
-        : `
-      <div class="card" style="text-align:center;padding:18px 14px;">
-        <p style="margin:0 0 4px;font-weight:700;">Appuie sur <strong>Record</strong> pour noter ton exercice !</p>
-        <p class="card-sub" style="margin:0;">Tous vos scores alimentent vos courbes — et si tu bats ton PR, confettis garantis 🏆</p>
+            `;
+          })
+          .join("")}
       </div>
     `
+        : ""
     }
   `;
 }
@@ -276,12 +277,10 @@ function renderActiveSessionHTML(state, activeAth) {
         ${doneCounts
           .map(
             (c) =>
-              `<span class="tag" style="color:${c.athlete.color};background:${c.athlete.accentSoft || "var(--bg-card)"}">${escapeHtml(c.athlete.name)} : ${c.done} série${c.done > 1 ? "s" : ""} ✓</span>`
+              `<span class="tag" style="color:${c.athlete.color};background:${c.athlete.accentSoft || "var(--bg-card)"}">${escapeHtml(c.athlete.avatarInitials || "")} ${escapeHtml(c.athlete.name)} : ${c.done} série${c.done > 1 ? "s" : ""} ✓</span>`
           )
           .join("")}
       </div>
-
-      ${renderDuoSwitcher(state.athletes, state.activeAthleteId, false)}
     </div>
 
     ${

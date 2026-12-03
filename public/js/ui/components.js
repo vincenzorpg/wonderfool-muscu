@@ -280,7 +280,10 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
       </div>
 
       <div class="field">
-        <label>Machine / Exercice</label>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
+          <label style="margin:0;">Machine / Exercice</label>
+          <span class="pr-corner-badge" id="qpr-pr-badge">🏆 PR : —</span>
+        </div>
         <input class="input" type="search" id="qpr-ex-filter" placeholder="🔍 Filtrer (ex: Hack squat, Poulie…)" style="margin-bottom:6px;padding:9px 11px;font-size:13.5px;" />
         <select class="select" name="exerciseId" id="qpr-exercise">
           ${sortedEx
@@ -343,6 +346,7 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
       const exFilter = el.querySelector("#qpr-ex-filter");
       const weightInput = el.querySelector("#qpr-weight");
       const hint = el.querySelector("#qpr-hint");
+      const prBadge = el.querySelector("#qpr-pr-badge");
 
       exFilter?.addEventListener("input", () => {
         const q = exFilter.value.trim().toLowerCase();
@@ -362,14 +366,18 @@ export function openQuickPRModal(state, preselectedExerciseId = null) {
         if (!ex) return;
         const parts = [];
         if (rec) {
-          parts.push(`Record actuel : ${formatWeight(rec.bestWeightKg, ex.isAssisted)} (${formatDateFR(rec.bestWeightDate, true)})`);
+          if (prBadge) {
+            prBadge.textContent = `🏆 PR : ${formatWeight(rec.bestWeightKg, ex.isAssisted)}`;
+          }
+          if (rec.bestWeightDate) parts.push(`Record du ${formatDateFR(rec.bestWeightDate, true)}`);
           if (prefillWeight) weightInput.value = String(rec.bestWeightKg);
         } else {
-          parts.push("Aucun score enregistré pour cet athlète.");
+          if (prBadge) prBadge.textContent = "🏆 PR : Aucun";
+          parts.push("Aucun score enregistré pour ce profil.");
           if (prefillWeight) weightInput.value = ex.isAssisted ? "-25" : "";
         }
-        if (ex.isAssisted) parts.push("Machine assistée (négatif : -20 est mieux que -25).");
-        if (ex.emptyWeightKg > 0) parts.push(`Rappel : ${ex.emptyWeightKg} kg à vide inclus.`);
+        if (ex.isAssisted) parts.push("Assisté (négatif : -20 est mieux que -25).");
+        if (ex.emptyWeightKg > 0) parts.push(`${ex.emptyWeightKg} kg à vide inclus.`);
         hint.textContent = parts.join(" • ");
       };
 

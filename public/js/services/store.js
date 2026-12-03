@@ -16,6 +16,7 @@ import { computeSetVolume, estimate1RM, isBetterWeight, round1, todayISO } from 
 const LOCAL_STORAGE_KEY = "wonderfools_muscu_state_v1";
 const RTDB_CACHE_KEY = "wonderfools_rtdb_offline_cache_v1";
 const THEME_STORAGE_KEY = "wonderfools_theme_v1";
+const ATHLETE_STORAGE_KEY = "wonderfools_active_athlete_v1";
 const ADMIN_EMAIL = "vincent.david.perso@gmail.com";
 
 function buildInitialSeedData() {
@@ -119,7 +120,7 @@ class WonderfoolsStore {
       online: typeof navigator !== "undefined" ? navigator.onLine : true,
       theme: localStorage.getItem(THEME_STORAGE_KEY) || "dark",
 
-      activeAthleteId: "maeva",
+      activeAthleteId: localStorage.getItem(ATHLETE_STORAGE_KEY) || "maeva",
       athletes: [],
       exercises: [],
       programs: [],
@@ -209,6 +210,11 @@ class WonderfoolsStore {
 
   setActiveAthlete(athleteId) {
     if (this.state.athletes.some((a) => a.id === athleteId)) {
+      try {
+        localStorage.setItem(ATHLETE_STORAGE_KEY, athleteId);
+      } catch {
+        // ignore
+      }
       this._patch({ activeAthleteId: athleteId });
     }
   }
@@ -342,12 +348,13 @@ class WonderfoolsStore {
         // Test d'accès réel sur RTDB (validé côté serveur par database.rules.json)
         const migSnap = await dbMod.get(dbMod.ref(db, "meta/migration"));
 
+        const savedAth = localStorage.getItem(ATHLETE_STORAGE_KEY);
         this._restoreOfflineCache();
         this._patch({
           mode: "firebase",
           authStatus: "ready",
           authError: null,
-          activeAthleteId: isAdmin ? "david" : "maeva",
+          activeAthleteId: savedAth || (isAdmin ? "david" : "maeva"),
           user: {
             uid: fbUser.uid,
             email,

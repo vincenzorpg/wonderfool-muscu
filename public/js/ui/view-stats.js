@@ -30,7 +30,7 @@ import {
 } from "./components.js";
 
 const statsUI = {
-  athleteFilter: "all", // 'all' (Duo) | 'maeva' | 'david' | custom
+  compareDuo: true,
   selectedExerciseId: "hip-thrust",
   metric: "weightKg", // 'weightKg' | 'estimated1RM' | 'volumeKg'
   showProjection: true,
@@ -49,10 +49,10 @@ export function renderStatsView(state) {
 
   if (selectedEx) statsUI.selectedExerciseId = selectedEx.id;
 
-  const targetAthletes =
-    statsUI.athleteFilter === "all"
-      ? state.athletes
-      : state.athletes.filter((a) => a.id === statsUI.athleteFilter);
+  const activeAth = state.athletes.find((a) => a.id === state.activeAthleteId) || state.athletes[0];
+  const athleteFilter = statsUI.compareDuo ? "all" : activeAth.id;
+  const targetAthletes = statsUI.compareDuo ? state.athletes : [activeAth];
+  const activePR = selectedEx ? state.records[`${activeAth.id}_${selectedEx.id}`] : null;
 
   const metricMeta = {
     weightKg: { label: "Charge max", unit: "kg" },
@@ -80,14 +80,13 @@ export function renderStatsView(state) {
       })
     : [];
 
-  // Conseils intelligents (basés sur l'athlète filtré, ou l'athlète actif en mode Duo)
-  const insightAthId = statsUI.athleteFilter === "all" ? state.activeAthleteId : statsUI.athleteFilter;
-  const insightAth = state.athletes.find((a) => a.id === insightAthId) || state.athletes[0];
+  // Conseils intelligents pour l'athlète actif en haut
+  const insightAth = activeAth;
   const insights = analyzeCoachingInsights(insightAth.id, state.exercises, state.workouts, state.records);
 
   // Volume hebdo + répartition musculaire + heatmap
-  const weeks = computeWeeklyVolume(state.workouts, statsUI.athleteFilter);
-  const distribution = computeMuscleDistribution(state.exercises, state.workouts, state.records, statsUI.athleteFilter);
+  const weeks = computeWeeklyVolume(state.workouts, athleteFilter);
+  const distribution = computeMuscleDistribution(state.exercises, state.workouts, state.records, athleteFilter);
 
   // Mur des PR filtré
   const prExercises = sortedEx.filter((ex) => {
@@ -96,16 +95,16 @@ export function renderStatsView(state) {
   });
 
   return `
-    ${renderDuoSwitcher(state.athletes, statsUI.athleteFilter, true)}
-
     <!-- 1. Courbe de progression par exercice -->
     <div class="card">
       <div class="card-header">
         <div>
           <h3 class="card-title">📈 Courbe de progression</h3>
-          <p class="card-sub">Évolution datée + projection d'objectif à 6 semaines</p>
+          <p class="card-sub">Évolution datée + projection d'objectif</p>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" data-quick-pr-current>⚡ + PR</button>
+        <span class="pr-corner-badge">
+          🏆 PR : ${activePR && selectedEx ? escapeHtml(formatWeight(activePR.bestWeightKg, selectedEx.isAssisted)) : "—"}
+        </span>
       </div>
 
       <div class="field" style="margin-bottom:10px;">
@@ -121,14 +120,20 @@ export function renderStatsView(state) {
 
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
         <div class="pill-row">
-          <button type="button" class="pill ${statsUI.metric === "weightKg" ? "active" : ""}" data-stats-metric="weightKg">Charge max</button>
-          <button type="button" class="pill ${statsUI.metric === "estimated1RM" ? "active" : ""}" data-stats-metric="estimated1RM">1RM estimé</button>
+          <button type="button" class="pill ${statsUI.metric === "weightKg" ? "active" : ""}" data-stats-metric="weightKg">Charge</button>
+          <button type="button" class="pill ${statsUI.metric === "estimated1RM" ? "active" : ""}" data-stats-metric="estimated1RM">1RM</button>
           <button type="button" class="pill ${statsUI.metric === "volumeKg" ? "active" : ""}" data-stats-metric="volumeKg">Volume</button>
         </div>
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--text-secondary);cursor:pointer;">
-          <input type="checkbox" id="stats-proj-toggle" ${statsUI.showProjection ? "checked" : ""} />
-          Projection +6 sem.
-        </label>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--text-secondary);cursor:pointer;">
+            <input type="checkbox" id="stats-duo-toggle" ${statsUI.compareDuo ? "checked" : ""} />
+            Duo
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--text-secondary);cursor:pointer;">
+            <input type="checkbox" id="stats-proj-toggle" ${statsUI.showProjection ? "checked" : ""} />
+            Obj. +6s
+          </label>
+        </div>
       </div>
 
       ${renderExerciseCurveSVG({
@@ -193,7 +198,7 @@ export function renderStatsView(state) {
           <p class="card-sub">Fréquence des séances enregistrées</p>
         </div>
       </div>
-      ${renderActivityHeatmapHTML(state.workouts, statsUI.athleteFilter)}
+      ${renderActivityHeatmapHTML(state.workouts, athleteFilter)}
     </div>
 
     <!-- 5. Mur des Records (PR) -->
@@ -240,11 +245,9 @@ export function renderStatsView(state) {
 }
 
 export function bindStatsEvents(container, state, ctx) {
-  container.querySelectorAll("[data-switch-athlete]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      statsUI.athleteFilter = btn.dataset.switchAthlete;
-      ctx.rerender();
-    });
+  container.querySelector("#stats-duo-toggle")?.addEventListener("change", (e) => {
+    statsUI.compareDuo = e.target.checked;
+    ctx.rerender();
   });
 
   container.querySelector("#stats-ex-select")?.addEventListener("change", (e) => {

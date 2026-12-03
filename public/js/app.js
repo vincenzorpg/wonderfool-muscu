@@ -8,6 +8,7 @@ import {
   escapeHtml,
   openQuickPRModal,
   openSettingsModal,
+  renderDuoSwitcher,
   restTimer,
   showToast
 } from "./ui/components.js";
@@ -110,20 +111,25 @@ function renderApp(state) {
       : "Firebase Live • Synchro Duo";
 
   root.innerHTML = `
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-badge">WF</div>
-        <div class="brand-text">
-          <span class="brand-title">Wonderfools Muscu</span>
-          <span class="brand-sub"><span class="status-dot ${statusClass}"></span>${escapeHtml(statusLabel)}</span>
+    <div class="sticky-header-wrap">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-badge">WF</div>
+          <div class="brand-text">
+            <span class="brand-title">Wonderfools Muscu</span>
+            <span class="brand-sub"><span class="status-dot ${statusClass}"></span>${escapeHtml(statusLabel)}</span>
+          </div>
         </div>
+        <div class="topbar-actions">
+          <button type="button" class="icon-btn" id="hdr-quick-pr" title="Enregistrer un exercice">⚡</button>
+          <button type="button" class="icon-btn" id="hdr-theme" title="Changer de thème">${state.theme === "dark" ? "☀️" : "🌙"}</button>
+          <button type="button" class="icon-btn" id="hdr-settings" title="Paramètres">⚙️</button>
+        </div>
+      </header>
+      <div class="topbar-duo" id="global-duo-switcher">
+        ${renderDuoSwitcher(state.athletes, state.activeAthleteId, false)}
       </div>
-      <div class="topbar-actions">
-        <button type="button" class="icon-btn" id="hdr-quick-pr" title="Log PR rapide">⚡</button>
-        <button type="button" class="icon-btn" id="hdr-theme" title="Changer de thème">${state.theme === "dark" ? "☀️" : "🌙"}</button>
-        <button type="button" class="icon-btn" id="hdr-settings" title="Paramètres">⚙️</button>
-      </div>
-    </header>
+    </div>
 
     <main class="main-content" id="view-container">
       ${
@@ -176,10 +182,14 @@ function renderApp(state) {
     </nav>
   `;
 
-  // Header & Nav bindings
+  // Header, persistent Duo switcher & Nav bindings
   root.querySelector("#hdr-quick-pr")?.addEventListener("click", () => openQuickPRModal(store.state));
   root.querySelector("#hdr-theme")?.addEventListener("click", () => store.toggleTheme());
   root.querySelector("#hdr-settings")?.addEventListener("click", () => openSettingsModal(store.state));
+
+  root.querySelectorAll("#global-duo-switcher [data-switch-athlete]").forEach((btn) => {
+    btn.addEventListener("click", () => store.setActiveAthlete(btn.dataset.switchAthlete));
+  });
 
   root.querySelector("#pwa-install-btn")?.addEventListener("click", async () => {
     if (!deferredInstallPrompt) return;
