@@ -468,7 +468,7 @@ export function openSettingsModal(state) {
         ? `
       <div class="card" style="margin-bottom:12px;">
         <div class="card-title" style="font-size:14px;margin-bottom:6px;">🔐 Accès Google autorisés</div>
-        <p class="card-sub" style="margin-bottom:8px;">Ajoute l'adresse Gmail de Maëva (ou d'autres membres Wonderfools) pour leur donner accès à l'app.</p>
+        <p class="card-sub" style="margin-bottom:8px;">Ajoute l'adresse Gmail de Beebee 🐝 (ou d'autres membres Wonderfools) pour leur donner accès à l'app.</p>
         <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">
           ${(state.allowedEmails || [])
             .map(
@@ -486,7 +486,7 @@ export function openSettingsModal(state) {
             .join("")}
         </div>
         <form id="add-email-form" style="display:flex;gap:6px;">
-          <input class="input" type="email" name="email" placeholder="email.maeva@gmail.com" required />
+          <input class="input" type="email" name="email" placeholder="email.beebee@gmail.com" required />
           <button type="submit" class="btn btn-primary btn-sm">Autoriser</button>
         </form>
       </div>

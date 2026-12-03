@@ -246,6 +246,20 @@ class WonderfoolsStore {
     if (!data || !Array.isArray(data.exercises) || data.exercises.length === 0) {
       data = buildInitialSeedData();
       this._saveLocal(data);
+    } else if (Array.isArray(data.athletes)) {
+      let changed = false;
+      for (const a of data.athletes) {
+        if (a.id === "david" && (a.name === "David" || a.avatarInitials === "DA")) {
+          a.name = "Honey";
+          a.avatarInitials = "🍯";
+          changed = true;
+        } else if (a.id === "maeva" && (a.name === "Maëva" || a.avatarInitials === "MA")) {
+          a.name = "Beebee";
+          a.avatarInitials = "🐝";
+          changed = true;
+        }
+      }
+      if (changed) this._saveLocal(data);
     }
 
     this._patch({
@@ -350,7 +364,7 @@ class WonderfoolsStore {
           mode: "firebase",
           authStatus: "unauthorized",
           user: { uid: fbUser.uid, email, displayName: fbUser.displayName || email, role: "none" },
-          authError: `Le compte ${email} n'est pas encore autorisé. Demande à David d'ajouter ton email dans Paramètres > Accès Wonderfools.`
+          authError: `Le compte ${email} n'est pas encore autorisé. Demande à Honey 🍯 d'ajouter ton email dans Paramètres > Accès Wonderfools.`
         });
       }
     });
@@ -414,6 +428,24 @@ class WonderfoolsStore {
 
     bindPath("athletes", (val) => {
       const list = mapToList(val).sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+      // Migration automatique douce des anciens noms (David -> Honey 🍯, Maëva -> Beebee 🐝)
+      const renameUpdates = {};
+      for (const a of list) {
+        if (a.id === "david" && (a.name === "David" || a.avatarInitials === "DA")) {
+          a.name = "Honey";
+          a.avatarInitials = "🍯";
+          a.updatedAt = new Date().toISOString();
+          renameUpdates["athletes/david"] = a;
+        } else if (a.id === "maeva" && (a.name === "Maëva" || a.avatarInitials === "MA")) {
+          a.name = "Beebee";
+          a.avatarInitials = "🐝";
+          a.updatedAt = new Date().toISOString();
+          renameUpdates["athletes/maeva"] = a;
+        }
+      }
+      if (Object.keys(renameUpdates).length > 0) {
+        dbMod.update(dbMod.ref(db), renameUpdates).catch(() => {});
+      }
       this._patch({ athletes: list.length ? list : INITIAL_ATHLETES, syncing: false });
     });
 

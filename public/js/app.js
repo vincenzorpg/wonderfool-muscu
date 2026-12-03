@@ -41,7 +41,7 @@ function renderAuthScreen(state) {
       <div class="splash-logo">WF</div>
       <div>
         <h1 style="margin:0 0 6px;font-size:24px;font-weight:900;">Wonderfools Musculation</h1>
-        <p style="margin:0;color:var(--text-secondary);font-size:14px;">Suivi Duo Maëva & David • Records, Courbes & Programmes</p>
+        <p style="margin:0;color:var(--text-secondary);font-size:14px;">Suivi Duo 🍯 Honey & 🐝 Beebee • Records, Courbes & Tabata</p>
       </div>
 
       <div class="auth-card">
@@ -52,7 +52,7 @@ function renderAuthScreen(state) {
             ? `
           <p style="margin:0;font-size:13px;color:var(--text-secondary);text-align:left;">
             Ton compte Google <code>${escapeHtml(state.user?.email || "")}</code> n'est pas encore dans la liste des membres autorisés.
-            Demande à David de se connecter et d'ajouter ton email dans <strong>⚙️ Paramètres > Accès Google autorisés</strong>.
+            Demande à Honey 🍯 de se connecter et d'ajouter ton email dans <strong>⚙️ Paramètres > Accès Google autorisés</strong>.
           </p>
           <button type="button" class="btn btn-secondary btn-full" id="auth-signout-btn">Changer de compte Google</button>
         `

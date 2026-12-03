@@ -1,4 +1,4 @@
-const CACHE_NAME = "wonderfools-muscu-v3";
+const CACHE_NAME = "wonderfools-muscu-v4";
 const APP_SHELL = [
   "/",
   "/index.html",

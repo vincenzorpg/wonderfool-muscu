@@ -230,11 +230,11 @@ export function renderWeeklyVolumeSVG(weeks) {
 
     if (hMaeva > 0) {
       cursorY -= hMaeva;
-      bars += `<rect x="${x.toFixed(1)}" y="${cursorY.toFixed(1)}" width="${barW.toFixed(1)}" height="${hMaeva.toFixed(1)}" rx="4" fill="#fb7185"><title>Maëva : ${formatVolume(w.maeva)}</title></rect>`;
+      bars += `<rect x="${x.toFixed(1)}" y="${cursorY.toFixed(1)}" width="${barW.toFixed(1)}" height="${hMaeva.toFixed(1)}" rx="4" fill="#fb7185"><title>Beebee 🐝 : ${formatVolume(w.maeva)}</title></rect>`;
     }
     if (hDavid > 0) {
       cursorY -= hDavid;
-      bars += `<rect x="${x.toFixed(1)}" y="${cursorY.toFixed(1)}" width="${barW.toFixed(1)}" height="${hDavid.toFixed(1)}" rx="4" fill="#38bdf8"><title>David : ${formatVolume(w.david)}</title></rect>`;
+      bars += `<rect x="${x.toFixed(1)}" y="${cursorY.toFixed(1)}" width="${barW.toFixed(1)}" height="${hDavid.toFixed(1)}" rx="4" fill="#38bdf8"><title>Honey 🍯 : ${formatVolume(w.david)}</title></rect>`;
     }
     if (hOther > 0) {
       cursorY -= hOther;

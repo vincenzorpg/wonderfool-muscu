@@ -31,21 +31,21 @@ export const EQUIPMENT_LABELS = {
 export const INITIAL_ATHLETES = [
   {
     id: "maeva",
-    name: "Maëva",
+    name: "Beebee",
     color: "#fb7185",
     accentSoft: "rgba(251, 113, 133, 0.16)",
-    avatarInitials: "MA",
+    avatarInitials: "🐝",
     createdAt: "2025-09-01T00:00:00.000Z",
-    updatedAt: "2026-12-03T00:00:00.000Z"
+    updatedAt: "2026-12-04T00:00:00.000Z"
   },
   {
     id: "david",
-    name: "David",
+    name: "Honey",
     color: "#38bdf8",
     accentSoft: "rgba(56, 189, 248, 0.16)",
-    avatarInitials: "DA",
+    avatarInitials: "🍯",
     createdAt: "2025-09-01T00:00:00.000Z",
-    updatedAt: "2026-12-03T00:00:00.000Z"
+    updatedAt: "2026-12-04T00:00:00.000Z"
   }
 ];
 
