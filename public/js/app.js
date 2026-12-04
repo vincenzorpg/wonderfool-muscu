@@ -12,13 +12,12 @@ import {
   restTimer,
   showToast
 } from "./ui/components.js";
-import { bindExercisesEvents, renderExercisesView } from "./ui/view-exercises.js";
-import { bindProgramsEvents, renderProgramsView } from "./ui/view-programs.js";
+import { bindCoachEvents, renderCoachView } from "./ui/view-coach.js";
 import { bindStatsEvents, renderStatsView, setStatsExercise } from "./ui/view-stats.js";
 import { bindTabataEvents, isTabataRunning, renderTabataView } from "./ui/view-tabata.js";
 import { bindWorkoutEvents, renderWorkoutView } from "./ui/view-workout.js";
 
-let currentTab = "workout"; // 'workout' | 'programs' | 'stats' | 'exercises'
+let currentTab = "workout"; // 'workout' | 'tabata' | 'coach' | 'stats'
 let deferredInstallPrompt = null;
 
 const ctx = {
@@ -98,10 +97,9 @@ function renderApp(state) {
   // Vue active
   let viewHTML = "";
   if (currentTab === "workout") viewHTML = renderWorkoutView(state, ctx);
-  else if (currentTab === "programs") viewHTML = renderProgramsView(state, ctx);
   else if (currentTab === "tabata") viewHTML = renderTabataView(state, ctx);
+  else if (currentTab === "coach") viewHTML = renderCoachView(state, ctx);
   else if (currentTab === "stats") viewHTML = renderStatsView(state, ctx);
-  else if (currentTab === "exercises") viewHTML = renderExercisesView(state, ctx);
 
   const statusClass = !state.online ? "offline" : state.mode === "demo" ? "demo" : "";
   const statusLabel = !state.online
@@ -160,24 +158,20 @@ function renderApp(state) {
       <button type="button" class="nav-item ${currentTab === "workout" ? "active" : ""}" data-nav="workout">
         ${state.activeSession ? `<span class="nav-badge"></span>` : ""}
         <span class="nav-ico">⚡</span>
-        <span>Scores</span>
-      </button>
-      <button type="button" class="nav-item ${currentTab === "programs" ? "active" : ""}" data-nav="programs">
-        <span class="nav-ico">📋</span>
-        <span>Plans</span>
+        <span>Logger</span>
       </button>
       <button type="button" class="nav-item ${currentTab === "tabata" ? "active" : ""}" data-nav="tabata">
         ${isTabataRunning() ? `<span class="nav-badge"></span>` : ""}
         <span class="nav-ico">⏱️</span>
         <span>Tabata</span>
       </button>
+      <button type="button" class="nav-item ${currentTab === "coach" ? "active" : ""}" data-nav="coach">
+        <span class="nav-ico">🎯</span>
+        <span>Coach</span>
+      </button>
       <button type="button" class="nav-item ${currentTab === "stats" ? "active" : ""}" data-nav="stats">
         <span class="nav-ico">📈</span>
         <span>Stats</span>
-      </button>
-      <button type="button" class="nav-item ${currentTab === "exercises" ? "active" : ""}" data-nav="exercises">
-        <span class="nav-ico">💡</span>
-        <span>Exercices</span>
       </button>
     </nav>
   `;
@@ -208,10 +202,9 @@ function renderApp(state) {
   // View bindings
   const viewContainer = root.querySelector("#view-container");
   if (currentTab === "workout") bindWorkoutEvents(viewContainer, state, ctx);
-  else if (currentTab === "programs") bindProgramsEvents(viewContainer, state, ctx);
-  else if (currentTab === "tabata") bindTabataEvents(viewContainer, ctx);
+  else if (currentTab === "tabata") bindTabataEvents(viewContainer, state, ctx);
+  else if (currentTab === "coach") bindCoachEvents(viewContainer, state, ctx);
   else if (currentTab === "stats") bindStatsEvents(viewContainer, state, ctx);
-  else if (currentTab === "exercises") bindExercisesEvents(viewContainer, state, ctx);
 }
 
 function bindTimerControls() {

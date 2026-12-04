@@ -243,8 +243,8 @@ button {
   border-top: 1px solid var(--border-subtle);
   padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0));
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 2px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
 }
 
 .nav-item {
@@ -1180,4 +1180,85 @@ button {
     transform: translate3d(var(--drift, 40px), 105dvh, 0) rotate(var(--rot, 540deg));
     opacity: 0;
   }
+}
+
+/* ---------- Coach : Sélecteur de zones & Barre segmentée ---------- */
+.segmented-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+}
+
+.seg-btn {
+  padding: 9px 6px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-secondary);
+  text-align: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.seg-btn.active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.zone-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.zone-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 12px;
+  border-radius: 14px;
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-subtle);
+  text-align: left;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.zone-tile:active { transform: scale(0.97); }
+.zone-ico { font-size: 22px; line-height: 1; flex-shrink: 0; }
+.zone-lbl { font-size: 13.5px; font-weight: 800; color: var(--text-primary); }
+
+/* ---------- Spotify Jam & Détails repliables ---------- */
+.btn-jam {
+  background: linear-gradient(135deg, #1db954, #0ea5e9);
+  color: #fff;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.25);
+}
+
+.jam-active-box {
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  margin-bottom: 8px;
+}
+
+.compact-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.compact-details summary::after {
+  content: "▾";
+  font-size: 14px;
+}
+.compact-details[open] summary::after {
+  content: "▴";
 }

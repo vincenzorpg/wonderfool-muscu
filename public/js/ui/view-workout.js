@@ -102,9 +102,15 @@ function renderWorkoutHomeHTML(state, activeAth) {
         <span class="rec-lbl">Record</span>
         <span class="rec-sub">Noter un exercice (${escapeHtml(activeAth.name)})</span>
       </button>
-      <button type="button" class="btn btn-ghost btn-sm" data-start-free>
-        🏋️ Séance complète →
-      </button>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:4px;">
+        <button type="button" class="btn btn-secondary btn-sm" style="padding:11px 10px;" data-start-free>
+          🏋️ Séance complète
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" style="padding:11px 10px;" data-goto-coach>
+          🎯 Que travailler ?
+        </button>
+      </div>
     </div>
 
     ${
@@ -135,6 +141,7 @@ function renderWorkoutHomeHTML(state, activeAth) {
                 <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
                   ${prCount > 0 ? `<span class="tag pr">🏆 PR</span>` : ""}
                   <strong style="font-size:14px;color:${activeAth.color}">${escapeHtml(scoreText)}</strong>
+                  ${firstEx ? `<button type="button" class="icon-btn" style="width:30px;height:30px;font-size:13px;" data-relog-ex="${escapeHtml(firstEx.id)}" title="Refaire cet exercice">↻</button>` : ""}
                   <button type="button" class="del-set-btn" data-delete-workout="${escapeHtml(w.id)}" title="Supprimer">🗑</button>
                 </div>
               </div>
@@ -321,8 +328,16 @@ export function bindWorkoutEvents(container, state, ctx) {
     openQuickPRModal(state);
   });
 
+  container.querySelector("[data-goto-coach]")?.addEventListener("click", () => {
+    ctx.navigate("coach");
+  });
+
+  container.querySelectorAll("[data-relog-ex]").forEach((btn) => {
+    btn.addEventListener("click", () => openQuickPRModal(state, btn.dataset.relogEx));
+  });
+
   container.querySelector("[data-goto-programs]")?.addEventListener("click", () => {
-    ctx.navigate("programs");
+    ctx.navigate("coach");
   });
 
   container.querySelectorAll("[data-launch-preset]").forEach((btn) => {

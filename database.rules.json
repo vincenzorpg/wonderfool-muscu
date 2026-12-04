@@ -8,6 +8,11 @@
         ".read": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com'",
         ".write": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com'",
         ".validate": "newData.isString() && newData.val().length <= 4000"
+      },
+      "spotify": {
+        ".read": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+        ".write": "auth != null && auth.token.email_verified == true && (auth.token.email.toLowerCase() == 'vincent.david.perso@gmail.com' || (root.child('config/allowedEmails').isString() && root.child('config/allowedEmails').val().contains('|' + auth.token.email.toLowerCase() + '|')))",
+        ".validate": "newData.hasChildren(['updatedAt'])"
       }
     },
 

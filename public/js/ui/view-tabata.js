@@ -1,14 +1,14 @@
 /**
  * Vue « Tabata » :
- * - Chrono Tabata visuel grand format (anneau SVG, phases Prépa / Effort / Repos / Terminé)
- * - Presets rapides (Tabata 20/10 × 8, HIIT 30/15 × 8, Cardio 40/20 × 10) + réglages perso
- * - Bips sonores (décompte 3-2-1 + transitions), vibrations et Wake Lock anti-veille
- * - Intégration Spotify : lancement 1 clic vers playlists Tabata + sauvegarde de votre playlist favorite
+ * - Chrono Tabata visuel grand format (anneau SVG, Prépa / Effort / Repos, bips, vibrations, Wake Lock)
+ * - Intégration Spotify synchronisée en temps réel entre Beebee 🐝 & Honey 🍯 :
+ *   1) Lancer directement votre playlist Tabata sur Spotify
+ *   2) Lancer ou Rejoindre un Jam Spotify Duo en 1 tap (lien partagé synchronisé via Realtime Database)
  */
 
+import { store } from "../services/store.js";
 import { escapeHtml, showToast } from "./components.js";
 
-const SPOTIFY_URL_KEY = "wonderfools_tabata_spotify_url_v1";
 const DEFAULT_SPOTIFY_URL = "https://open.spotify.com/search/tabata%2020%2010%20workout";
 
 const PRESETS = [
@@ -18,9 +18,9 @@ const PRESETS = [
 ];
 
 const SPOTIFY_SHORTCUTS = [
-  { label: "🔥 Tabata 20/10 (Timer Songs)", url: "https://open.spotify.com/search/tabata%20songs%2020%2010" },
-  { label: "⚡ Tabata Électro / HIIT", url: "https://open.spotify.com/search/tabata%20electro%20hiit" },
-  { label: "🎧 Tabata Rap / Motivation", url: "https://open.spotify.com/search/tabata%20workout%20rap" }
+  { label: "🔥 Tabata 20/10", url: "https://open.spotify.com/search/tabata%20songs%2020%2010" },
+  { label: "⚡ Électro HIIT", url: "https://open.spotify.com/search/tabata%20electro%20hiit" },
+  { label: "🎧 Rap Motivation", url: "https://open.spotify.com/search/tabata%20workout%20rap" }
 ];
 
 const tabata = {
@@ -38,9 +38,7 @@ const tabata = {
   soundOn: true,
   intervalId: null,
   wakeLock: null,
-  onTickRender: null,
-
-  spotifyUrl: localStorage.getItem(SPOTIFY_URL_KEY) || ""
+  onTickRender: null
 };
 
 function beep(freq = 880, duration = 0.14, volume = 0.1) {
@@ -77,7 +75,7 @@ async function acquireWakeLock() {
       tabata.wakeLock = await navigator.wakeLock.request("screen");
     }
   } catch {
-    // WakeLock non supporté ou refusé
+    // WakeLock non supporté
   }
 }
 
@@ -148,7 +146,6 @@ function advancePhase() {
 
   if (tabata.phase === "work") {
     if (tabata.currentRound >= tabata.rounds) {
-      // Terminé !
       tabata.phase = "done";
       tabata.running = false;
       tabata.remaining = 0;
@@ -158,7 +155,7 @@ function advancePhase() {
       beep(880, 0.15, 0.12);
       setTimeout(() => beep(1174, 0.25, 0.12), 180);
       buzz([200, 80, 200, 80, 300]);
-      showToast("🔥 Tabata terminé ! Bravo la team Wonderfools !", "pr");
+      showToast("🔥 Tabata terminé ! Bravo Honey & Beebee !", "pr");
       return;
     }
     tabata.phase = "rest";
@@ -204,30 +201,33 @@ function formatTotalDuration(work, rest, rounds) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-export function renderTabataView() {
+export function renderTabataView(state) {
+  const spotify = state.spotify || {};
+  const playlistUrl = spotify.playlistUrl || DEFAULT_SPOTIFY_URL;
+  const jamUrl = spotify.jamUrl || "";
+
   const phaseConfig = {
-    idle: { label: "PRÊT", color: "#38bdf8", hint: "Appuie sur Démarrer (ou lance Spotify d'abord)" },
-    prep: { label: "PRÉPARATION", color: "#f59e0b", hint: "Mets-toi en place…" },
-    work: { label: "EFFORT MAX !", color: "#fb7185", hint: `Round ${tabata.currentRound} sur ${tabata.rounds} — Donne tout !` },
-    rest: { label: "REPOS", color: "#22c55e", hint: `Souffle ! Prochain round : ${tabata.currentRound + 1}/${tabata.rounds}` },
+    idle: { label: "PRÊT", color: "#38bdf8", hint: `${formatTotalDuration(tabata.workSec, tabata.restSec, tabata.rounds)} • ${tabata.workSec}s / ${tabata.restSec}s` },
+    prep: { label: "PRÉPARATION", color: "#f59e0b", hint: "En place…" },
+    work: { label: "EFFORT MAX !", color: "#fb7185", hint: `Round ${tabata.currentRound}/${tabata.rounds}` },
+    rest: { label: "REPOS", color: "#22c55e", hint: `Prochain : ${tabata.currentRound + 1}/${tabata.rounds}` },
     done: { label: "TERMINÉ 🏆", color: "#22c55e", hint: `${tabata.rounds} rounds validés !` }
   }[tabata.phase];
 
   const radius = 86;
   const circ = 2 * Math.PI * radius;
-  const progress = tabata.phase === "idle"
-    ? 1
-    : tabata.phase === "done"
-      ? 0
-      : Math.max(0, Math.min(1, tabata.remaining / Math.max(1, tabata.phaseTotal)));
+  const progress =
+    tabata.phase === "idle"
+      ? 1
+      : tabata.phase === "done"
+        ? 0
+        : Math.max(0, Math.min(1, tabata.remaining / Math.max(1, tabata.phaseTotal)));
   const dashOffset = circ * (1 - progress);
 
-  const activeSpotifyUrl = tabata.spotifyUrl || DEFAULT_SPOTIFY_URL;
-
   return `
-    <!-- 1. Carte Chrono Tabata -->
+    <!-- 1. Chrono Tabata -->
     <div class="card tabata-card" style="border-top:4px solid ${phaseConfig.color};">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
         <span class="tag" style="background:${phaseConfig.color}26;color:${phaseConfig.color};font-size:12px;">
           ${escapeHtml(phaseConfig.label)}
         </span>
@@ -264,96 +264,137 @@ export function renderTabataView() {
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:12px;">
-        ${
-          tabata.running
-            ? `<button type="button" class="btn btn-secondary" style="padding:14px;font-size:16px;" id="tabata-pause-btn">⏸ Pause</button>`
-            : `<button type="button" class="btn btn-primary" style="padding:14px;font-size:16px;" id="tabata-start-btn">▶ ${tabata.phase === "idle" || tabata.phase === "done" ? "Démarrer le Tabata" : "Reprendre"}</button>`
-        }
-        <button type="button" class="btn btn-danger" style="padding:14px 16px;" id="tabata-reset-btn" title="Réinitialiser">↺</button>
-      </div>
-    </div>
-
-    <!-- 2. Spotify Tabata Launcher -->
-    <div class="card">
-      <div class="card-header" style="margin-bottom:8px;">
-        <div>
-          <h3 class="card-title">🎵 Lancer un Tabata sur Spotify</h3>
-          <p class="card-sub">Ouvre directement l'app Spotify avec ta musique rythmée</p>
-        </div>
-      </div>
-
-      <a
-        href="${escapeHtml(activeSpotifyUrl)}"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="btn btn-spotify btn-full"
-        style="margin-bottom:10px;"
-      >
-        ▶ ${tabata.spotifyUrl ? "Ouvrir ma playlist Tabata Spotify" : "Lancer une playlist Tabata sur Spotify"}
-      </a>
-
-      <div class="pill-row" style="margin-bottom:12px;">
-        ${SPOTIFY_SHORTCUTS.map(
-          (sc) =>
-            `<a href="${escapeHtml(sc.url)}" target="_blank" rel="noopener noreferrer" class="pill" style="text-decoration:none;">${escapeHtml(sc.label)}</a>`
-        ).join("")}
-      </div>
-
-      <form id="tabata-spotify-form" style="display:flex;gap:6px;">
-        <input
-          class="input"
-          type="url"
-          id="tabata-spotify-input"
-          value="${escapeHtml(tabata.spotifyUrl)}"
-          placeholder="Colle ici le lien de TA playlist Spotify (optionnel)…"
-          style="font-size:13px;padding:9px 11px;"
-        />
-        <button type="submit" class="btn btn-secondary btn-sm">OK</button>
-      </form>
-    </div>
-
-    <!-- 3. Presets & Réglages du Tabata -->
-    <div class="card">
-      <div class="card-header" style="margin-bottom:10px;">
-        <div>
-          <h3 class="card-title">⚙️ Format du Tabata</h3>
-          <p class="card-sub">Durée totale : <strong>${formatTotalDuration(tabata.workSec, tabata.restSec, tabata.rounds)}</strong></p>
-        </div>
-      </div>
-
-      <div class="pill-row" style="margin-bottom:12px;">
+      <div class="pill-row" style="justify-content:center;margin:10px 0 12px;">
         ${PRESETS.map(
           (p) =>
             `<button type="button" class="pill ${tabata.activePreset === p.id ? "active" : ""}" data-tabata-preset="${p.id}">${escapeHtml(p.label)}</button>`
         ).join("")}
       </div>
 
-      <div class="input-row">
-        <div class="field" style="margin-bottom:8px;">
-          <label>Effort (sec)</label>
-          <input class="input" type="number" min="5" max="180" id="tb-work" value="${tabata.workSec}" ${tabata.running ? "disabled" : ""} />
-        </div>
-        <div class="field" style="margin-bottom:8px;">
-          <label>Repos (sec)</label>
-          <input class="input" type="number" min="0" max="120" id="tb-rest" value="${tabata.restSec}" ${tabata.running ? "disabled" : ""} />
-        </div>
-      </div>
-      <div class="input-row">
-        <div class="field" style="margin-bottom:0;">
-          <label>Rounds</label>
-          <input class="input" type="number" min="1" max="30" id="tb-rounds" value="${tabata.rounds}" ${tabata.running ? "disabled" : ""} />
-        </div>
-        <div class="field" style="margin-bottom:0;">
-          <label>Prépa départ (sec)</label>
-          <input class="input" type="number" min="0" max="30" id="tb-prep" value="${tabata.prepSec}" ${tabata.running ? "disabled" : ""} />
-        </div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:8px;">
+        ${
+          tabata.running
+            ? `<button type="button" class="btn btn-secondary" style="padding:14px;font-size:16px;" id="tabata-pause-btn">⏸ Pause</button>`
+            : `<button type="button" class="btn btn-primary" style="padding:14px;font-size:16px;" id="tabata-start-btn">▶ ${tabata.phase === "idle" || tabata.phase === "done" ? "Démarrer" : "Reprendre"}</button>`
+        }
+        <button type="button" class="btn btn-danger" style="padding:14px 16px;" id="tabata-reset-btn" title="Réinitialiser">↺</button>
       </div>
     </div>
+
+    <!-- 2. Spotify Playlist & Jam Duo synchronisé -->
+    <div class="card">
+      <div class="card-header" style="margin-bottom:10px;">
+        <div>
+          <h3 class="card-title">🎵 Spotify Tabata & Jam Duo</h3>
+          <p class="card-sub">Lance la musique et écoutez le même rythme ensemble</p>
+        </div>
+      </div>
+
+      <!-- Bouton Playlist -->
+      <a
+        href="${escapeHtml(playlistUrl)}"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="btn btn-spotify btn-full"
+        style="margin-bottom:8px;"
+      >
+        ▶ ${spotify.playlistUrl ? "Ouvrir notre playlist Tabata" : "Lancer une playlist Tabata Spotify"}
+      </a>
+
+      <!-- Bloc Jam Duo temps réel -->
+      ${
+        jamUrl
+          ? `
+        <div class="jam-active-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <span class="tag success">● Jam Spotify actif${spotify.jamUpdatedBy ? ` (${escapeHtml(spotify.jamUpdatedBy)})` : ""}</span>
+            <button type="button" class="del-set-btn" id="tabata-clear-jam" title="Fermer le Jam">✕</button>
+          </div>
+          <a href="${escapeHtml(jamUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-jam btn-full">
+            🎧 Rejoindre le Jam en direct
+          </a>
+        </div>
+      `
+          : `
+        <div style="display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px;">
+          <a href="${escapeHtml(playlistUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-jam btn-full">
+            🎧 Ouvrir Spotify pour démarrer un Jam
+          </a>
+        </div>
+      `
+      }
+
+      <!-- Partager un lien de Jam en direct sur le téléphone de l'autre -->
+      <form id="tabata-jam-form" style="display:flex;gap:6px;margin-top:8px;">
+        <input
+          class="input"
+          type="url"
+          id="tabata-jam-input"
+          value="${escapeHtml(jamUrl)}"
+          placeholder="Colle le lien d'invitation Jam Spotify ici…"
+          style="font-size:13px;padding:9px 11px;"
+        />
+        <button type="submit" class="btn btn-secondary btn-sm" style="white-space:nowrap;">Partager</button>
+      </form>
+      <p class="card-sub" style="font-size:11.5px;margin-top:6px;">
+        Astuce Jam : dans Spotify → icône <strong>Appareils 🔊</strong> → <strong>Démarrer un Jam</strong> → <strong>Partager le lien</strong> → colle-le ici : il apparaît aussitôt sur l'autre téléphone !
+      </p>
+
+      <!-- Raccourcis & lien playlist favori repliable -->
+      <details class="compact-details" style="margin-top:10px;">
+        <summary>Personnaliser la playlist Spotify</summary>
+        <div style="margin-top:10px;">
+          <div class="pill-row" style="margin-bottom:8px;">
+            ${SPOTIFY_SHORTCUTS.map(
+              (sc) =>
+                `<a href="${escapeHtml(sc.url)}" target="_blank" rel="noopener noreferrer" class="pill" style="text-decoration:none;">${escapeHtml(sc.label)}</a>`
+            ).join("")}
+          </div>
+          <form id="tabata-spotify-form" style="display:flex;gap:6px;">
+            <input
+              class="input"
+              type="url"
+              id="tabata-spotify-input"
+              value="${escapeHtml(spotify.playlistUrl || "")}"
+              placeholder="Lien de votre playlist Tabata favorite…"
+              style="font-size:13px;padding:9px 11px;"
+            />
+            <button type="submit" class="btn btn-secondary btn-sm">OK</button>
+          </form>
+        </div>
+      </details>
+    </div>
+
+    <!-- 3. Réglages avancés repliables -->
+    <details class="card compact-details">
+      <summary>⚙️ Réglages personnalisés (${tabata.workSec}s / ${tabata.restSec}s × ${tabata.rounds})</summary>
+      <div style="margin-top:12px;">
+        <div class="input-row">
+          <div class="field" style="margin-bottom:8px;">
+            <label>Effort (sec)</label>
+            <input class="input" type="number" min="5" max="180" id="tb-work" value="${tabata.workSec}" ${tabata.running ? "disabled" : ""} />
+          </div>
+          <div class="field" style="margin-bottom:8px;">
+            <label>Repos (sec)</label>
+            <input class="input" type="number" min="0" max="120" id="tb-rest" value="${tabata.restSec}" ${tabata.running ? "disabled" : ""} />
+          </div>
+        </div>
+        <div class="input-row">
+          <div class="field" style="margin-bottom:0;">
+            <label>Rounds</label>
+            <input class="input" type="number" min="1" max="30" id="tb-rounds" value="${tabata.rounds}" ${tabata.running ? "disabled" : ""} />
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>Prépa départ (sec)</label>
+            <input class="input" type="number" min="0" max="30" id="tb-prep" value="${tabata.prepSec}" ${tabata.running ? "disabled" : ""} />
+          </div>
+        </div>
+      </div>
+    </details>
   `;
 }
 
-export function bindTabataEvents(container, ctx) {
+export function bindTabataEvents(container, state, ctx) {
   tabata.onTickRender = () => ctx.rerender();
 
   container.querySelector("#tabata-start-btn")?.addEventListener("click", startOrResumeTabata);
@@ -397,18 +438,25 @@ export function bindTabataEvents(container, ctx) {
   bindNum("#tb-rounds", "rounds", 1, 30);
   bindNum("#tb-prep", "prepSec", 0, 30);
 
-  container.querySelector("#tabata-spotify-form")?.addEventListener("submit", (e) => {
+  container.querySelector("#tabata-spotify-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const val = (container.querySelector("#tabata-spotify-input")?.value || "").trim();
-    tabata.spotifyUrl = val;
-    try {
-      if (val) localStorage.setItem(SPOTIFY_URL_KEY, val);
-      else localStorage.removeItem(SPOTIFY_URL_KEY);
-    } catch {
-      // ignore
-    }
-    showToast(val ? "🎵 Playlist Spotify enregistrée !" : "Lien Spotify réinitialisé.");
-    ctx.rerender();
+    await store.saveSpotifyConfig({ playlistUrl: val });
+    showToast(val ? "🎵 Playlist Tabata synchronisée pour le Duo !" : "Lien playlist réinitialisé.");
+  });
+
+  container.querySelector("#tabata-jam-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const val = (container.querySelector("#tabata-jam-input")?.value || "").trim();
+    const ath = state.athletes.find((a) => a.id === state.activeAthleteId);
+    const label = ath ? `${ath.avatarInitials || ""} ${ath.name}`.trim() : "";
+    await store.saveSpotifyConfig({ jamUrl: val, jamUpdatedBy: val ? label : "" });
+    showToast(val ? "🎧 Lien Jam partagé en direct sur l'autre téléphone !" : "Lien Jam effacé.");
+  });
+
+  container.querySelector("#tabata-clear-jam")?.addEventListener("click", async () => {
+    await store.saveSpotifyConfig({ jamUrl: "", jamUpdatedBy: "" });
+    showToast("Jam terminé.");
   });
 }
 

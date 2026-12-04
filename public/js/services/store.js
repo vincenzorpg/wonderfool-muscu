@@ -127,6 +127,12 @@ class WonderfoolsStore {
       workouts: [],
       records: {},
       allowedEmails: [ADMIN_EMAIL],
+      spotify: {
+        playlistUrl: localStorage.getItem("wonderfools_tabata_spotify_url_v1") || "",
+        jamUrl: localStorage.getItem("wonderfools_tabata_jam_url_v1") || "",
+        jamUpdatedBy: "",
+        updatedAt: ""
+      },
       migration: null,
 
       // Séance en cours (sauvegardée en brouillon local pour résister au refresh)
@@ -506,6 +512,18 @@ class WonderfoolsStore {
         this._patch({ allowedEmails: parseAllowedEmails(val) });
       });
     }
+
+    bindPath("config/spotify", (val) => {
+      if (!val || typeof val !== "object") return;
+      this._patch({
+        spotify: {
+          playlistUrl: val.playlistUrl || "",
+          jamUrl: val.jamUrl || "",
+          jamUpdatedBy: val.jamUpdatedBy || "",
+          updatedAt: val.updatedAt || ""
+        }
+      });
+    });
   }
 
   /**
@@ -540,6 +558,33 @@ class WonderfoolsStore {
     };
 
     await dbMod.update(dbMod.ref(db), updates);
+  }
+
+  // ---------- Gestion Spotify Playlist & Jam Duo (synchro temps réel) ----------
+
+  async saveSpotifyConfig({ playlistUrl, jamUrl, jamUpdatedBy }) {
+    const next = {
+      playlistUrl: playlistUrl !== undefined ? String(playlistUrl || "").trim() : (this.state.spotify?.playlistUrl || ""),
+      jamUrl: jamUrl !== undefined ? String(jamUrl || "").trim() : (this.state.spotify?.jamUrl || ""),
+      jamUpdatedBy: jamUpdatedBy !== undefined ? String(jamUpdatedBy || "") : (this.state.spotify?.jamUpdatedBy || ""),
+      updatedAt: new Date().toISOString()
+    };
+
+    try {
+      if (next.playlistUrl) localStorage.setItem("wonderfools_tabata_spotify_url_v1", next.playlistUrl);
+      else localStorage.removeItem("wonderfools_tabata_spotify_url_v1");
+      if (next.jamUrl) localStorage.setItem("wonderfools_tabata_jam_url_v1", next.jamUrl);
+      else localStorage.removeItem("wonderfools_tabata_jam_url_v1");
+    } catch {
+      // ignore
+    }
+
+    if (this.state.mode === "firebase" && this.fb) {
+      const { db, dbMod } = this.fb;
+      await dbMod.set(dbMod.ref(db, "config/spotify"), next);
+    } else {
+      this._patch({ spotify: next });
+    }
   }
 
   // ---------- Gestion des emails autorisés (Admin) ----------
